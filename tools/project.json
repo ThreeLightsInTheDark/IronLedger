@@ -1,0 +1,21 @@
+{
+    "namespace": "IL",
+    "shared": [
+        "Core/",
+        "Data/",
+        "Locales/",
+        "UI/Common/"
+    ],
+    "not_loaded": [],
+    "items": {
+        "include": [
+            {
+                "equippable": true,
+                "minQuality": 2
+            },
+            {
+                "minQuality": 3
+            }
+        ]
+    }
+}

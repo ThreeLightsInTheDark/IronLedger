@@ -1,0 +1,11 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{ "label": "Deploy addon", "type": "shell", "command": "${workspaceFolder}/deploy.sh",
+			"group": { "kind": "build", "isDefault": true }, "problemMatcher": [] },
+		{ "label": "Check addon code", "type": "shell", "command": "python3 ${workspaceFolder}/tools/check.py", "problemMatcher": [] },
+		{ "label": "Run offline tests", "type": "shell", "command": "${workspaceFolder}/tools/test.sh", "problemMatcher": [] },
+		{ "label": "Update locale template", "type": "shell", "command": "python3 ${workspaceFolder}/tools/gen_locale.py", "problemMatcher": [] },
+		{ "label": "Package release", "type": "shell", "command": "python3 ${workspaceFolder}/tools/package.py", "problemMatcher": [] }
+	]
+}

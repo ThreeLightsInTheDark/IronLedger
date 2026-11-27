@@ -1,0 +1,104 @@
+## Interface: 16001
+## Title: Iron Ledger
+## Notes: Guild management for WoW: Forever: raid teams, signups, attendance, loot council, wishlists, crafting orders, 50/50 raffle and guild admin tools.
+## Author: ThreeLights
+## X-License: GPL-3.0-only
+## Version: 0.1.0-beta1
+## Category: Guild
+## IconTexture: Interface\AddOns\IronLedger\Media\icon
+## SavedVariables: IronLedgerDB
+## AddonCompartmentFunc: IronLedger_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: IronLedger_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: IronLedger_OnAddonCompartmentLeave
+
+embeds.xml
+
+Locales\enUS.lua
+
+Core\Init.lua
+Core\Util.lua
+Core\Time.lua
+Core\DB.lua
+Core\Roster.lua
+Core\Permissions.lua
+Core\Settings.lua
+Core\Comm.lua
+Core\Sync.lua
+Core\Debug.lua
+Core\Export.lua
+
+Data\Raids.lua
+Data\Dungeons.lua
+Data\Items.lua
+Data\Loot.lua
+
+Modules\Alts.lua
+Modules\Teams.lua
+Modules\Schedule.lua
+Modules\Attendance.lua
+Modules\LootCouncil\Session.lua
+Modules\LootCouncil\Council.lua
+Modules\LootCouncil\MasterLoot.lua
+Modules\LootHistory.lua
+Modules\Wishlist.lua
+Modules\RaidLoot.lua
+Modules\DungeonLoot.lua
+Modules\Rotation.lua
+Modules\ItemRules.lua
+Modules\Professions.lua
+Modules\Crafting.lua
+Modules\FiftyFifty.lua
+Modules\Attunements.lua
+Modules\Readiness.lua
+Modules\Assignments.lua
+Modules\Bank.lua
+Modules\Recruitment.lua
+Modules\Activity.lua
+Modules\Board.lua
+Modules\Groups.lua
+
+UI\Host.lua
+Libs\ThreeLightsLib\Skin.lua
+Libs\ThreeLightsLib\Scrollbar.lua
+Libs\ThreeLightsLib\Controls.lua
+Libs\ThreeLightsLib\Menu.lua
+Libs\ThreeLightsLib\List.lua
+Libs\ThreeLightsLib\Suggest.lua
+Libs\ThreeLightsLib\Completion.lua
+Libs\ThreeLightsLib\ItemSuggest.lua
+Libs\ThreeLightsLib\Drag.lua
+Libs\ThreeLightsLib\Dialog.lua
+Libs\ThreeLightsLib\Form.lua
+Libs\ThreeLightsLib\KeyBinding.lua
+Libs\ThreeLightsLib\Options.lua
+UI\Common\Guild.lua
+UI\Common\Window.lua
+UI\Panels\Home.lua
+UI\Panels\Admin.lua
+UI\Panels\Roster.lua
+UI\Panels\Teams.lua
+UI\Panels\Schedule.lua
+UI\Panels\Attendance.lua
+UI\Panels\Council.lua
+UI\Panels\Rotation.lua
+UI\Panels\ItemRules.lua
+UI\Panels\Audit.lua
+UI\Panels\Wishlists.lua
+UI\Panels\History.lua
+UI\Panels\Crafting.lua
+UI\Panels\FiftyFifty.lua
+UI\Panels\Raid.lua
+UI\Panels\Board.lua
+UI\Panels\Recruitment.lua
+UI\Panels\Activity.lua
+UI\Panels\Bank.lua
+UI\Panels\LFG.lua
+UI\Panels\Runs.lua
+UI\LootCouncil\Response.lua
+UI\LootCouncil\Voting.lua
+UI\Options\Setting.lua
+UI\Options\Options.lua
+UI\Minimap.lua
+
+# Test tool for the sandbox, kept apart from the addon (Dev/SandboxFakes.lua).
+Dev\SandboxFakes.lua

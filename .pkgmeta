@@ -1,0 +1,11 @@
+package-as: IronLedger
+
+ignore:
+  - .vscode
+  - deploy.sh
+  - tools
+  - tests
+  - Libs/ThreeLightsLib/known-globals.txt
+  - Libs/ThreeLightsLib/load-order.txt
+  - Media/icon.png
+  - Media/icon.svg
