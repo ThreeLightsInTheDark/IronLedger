@@ -3,13 +3,14 @@ local _, IL = ...
 local L = IL.L
 local Roster = IL:NewModule("Roster")
 
-local byGuid, byName = {}, {}
+local byGuid, byName, byLower = {}, {}, {}
 Roster.ranks = {}  -- rank index (0 = Guild Master) -> rank name
 Roster.me = nil
 
 local function Index(entry)
     byGuid[entry.guid] = entry
     byName[entry.name] = entry
+    byLower[strlower(entry.name)] = entry
 end
 
 function Roster:Scan()
@@ -18,8 +19,16 @@ function Roster:Scan()
     if not count or count == 0 then return end
     local guildName = GetGuildInfo("player")
     if not guildName then return end
+    -- With "Show Offline Members" unchecked in the guild window, the roster lists only online members. Turn it on and
+    -- scan again when the full roster arrives (GUILD_ROSTER_UPDATE, or the 60-second refresh).
+    if not GetGuildRosterShowOffline() then
+        SetGuildRosterShowOffline(true)
+        C_GuildInfo.GuildRoster()
+        return
+    end
     wipe(byGuid)
     wipe(byName)
+    wipe(byLower)
     for i = 1, count do
         local name, rankName, rankIndex, level, _, zone, note, officerNote, online, _, class, _, _, _, _, _, guid =
             GetGuildRosterInfo(i)
@@ -90,6 +99,14 @@ end
 function Roster:ByName(name)
     if not name then return nil end
     return byName[name]
+end
+
+-- A guild member from a name someone typed. Names have no spaces, so only the first word counts, without any
+-- surrounding <> or quotes ("<Feninr Shadowsong>" finds Feninr), and case is ignored.
+function Roster:FindTyped(text)
+    local name = strtrim(text or ""):gsub("^[<\"']+", ""):match("^[^%s<>\"']+")
+    if not name then return nil end
+    return byName[name] or byLower[strlower(name)]
 end
 
 -- Guild members whose name matches typed text, for suggestions: names that start with it first, then names that
@@ -244,9 +261,9 @@ IL.commands.sandbox = function(arg)
     if strlower(arg) == "off" then
         IL.db.account.sandbox = nil
     else
-        local entry = Roster:ByName(arg)
+        local entry = Roster:FindTyped(arg)
         if not entry then
-            IL:Print(format(L["%s is not in the guild roster."], arg))
+            IL:Print(format(L["%s is not in the guild roster. Type the character name only, as it appears in the guild window."], arg))
             return
         end
         IL.db.account.sandbox = { gm = entry.name }

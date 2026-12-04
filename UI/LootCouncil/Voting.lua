@@ -64,8 +64,8 @@ local function Columns()
         { title = L["BiS"], width = 34, get = function(c) return c.bis and UI.Color("gold", "*") or "" end },
     }
     for _, def in ipairs(LC.columns) do
-        cols[#cols + 1] = { title = def.title, width = def.width or 70, link = def.link,
-            get = function(c) return def.get(c, ViewItem()) end }
+        cols[#cols + 1] = { title = def.title, width = def.width or 70, link = def.link, icon = def.icon,
+            get = function(c) return def.get(c, ViewItem(), UI.ItemIconText) end }
     end
     cols[#cols + 1] = { title = L["Note"], width = 0, get = function(c) return c.note or "", unpack(UI.colors.light) end }
     cols[#cols + 1] = { title = L["Votes"], width = 50, get = function(c)
@@ -195,6 +195,7 @@ local function Create()
     win.title:SetPoint("TOPLEFT", 10, -8)
     local close = UI:Button(win, "X", 22, 20, function() win:Hide() end)
     close:SetPoint("TOPRIGHT", -6, -6)
+    UI:WindowChrome(win, win.title, close) -- the game's title bar and close button under its art
     win.takeover = UI:Button(win, L["Take Over the Session"], 170, 20, function() LC:TakeOver() end)
     win.takeover:SetPoint("RIGHT", close, "LEFT", -8, 0)
     UI:Tooltip(win.takeover, L["The host has left. As a Master Looter standby you can continue the session."])

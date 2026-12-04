@@ -43,6 +43,7 @@ function UI:FormWindow(name, title, w, h)
     win.title:SetText(title)
     local close = UI:Button(win, "X", 22, 20, function() win:Hide() end)
     close:SetPoint("TOPRIGHT", -6, -6)
+    UI:WindowChrome(win, win.title, close)
     return win
 end
 

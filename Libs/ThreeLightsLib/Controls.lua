@@ -61,7 +61,13 @@ end
 
 -- Hover lights the border with the accent; a selected button keeps it. A label that doesn't fit shows in full above.
 local function ButtonEnter(s)
-    if s:IsEnabled() then s:SetBackdropBorderColor(unpack(UI:GetAccent())) end
+    -- A button EllesmereUI painted has its own hover and no backdrop border to light.
+    if s:IsEnabled() and not (s.libEUIButton and UI.EUI()) then s:SetBackdropBorderColor(unpack(UI:GetAccent())) end
+    -- Under the game's art (the Forever skin) a red button's gold label turns white under the mouse.
+    if s.libRed and s.libRed.on then
+        s.libRed.over = true
+        s.libRedPaint(s)
+    end
     if UI.TextCutOff(s) then
         GameTooltip:SetOwner(s, "ANCHOR_TOP")
         GameTooltip:AddLine(s.text:GetText(), 1, 1, 1)
@@ -69,10 +75,12 @@ local function ButtonEnter(s)
     end
 end
 local function ButtonLeave(s)
-    if s.selected then
-        s:SetBackdropBorderColor(unpack(UI:GetAccent()))
-    else
-        s:SetBackdropBorderColor(unpack(UI.ActiveSkin().button.border))
+    if not (s.libEUIButton and UI.EUI()) then
+        s:SetBackdropBorderColor(unpack(s.selected and UI:GetAccent() or UI.ActiveSkin().button.border))
+    end
+    if s.libRed and s.libRed.on then
+        s.libRed.over = nil
+        s.libRedPaint(s)
     end
     if GameTooltip:IsOwned(s) then GameTooltip:Hide() end
 end
@@ -95,6 +103,7 @@ function UI:Button(parent, label, w, h, onClick, secure, name)
     b.text:SetPoint("LEFT", 4, 0)
     b.text:SetPoint("RIGHT", -4, 0)
     b.text:SetText(label)
+    UI:Reskin(b) -- again now that it has its label, which a skin may color (the game's art: gold on a red button)
     b:SetScript("OnEnter", ButtonEnter)
     b:SetScript("OnLeave", ButtonLeave)
     if secure then
@@ -124,6 +133,7 @@ function UI:Check(parent, label, onClick)
     cb.label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
     cb.label:SetText(label or "")
     if onClick then cb:SetScript("OnClick", function(s) onClick(s:GetChecked() and true or false) end) end
+    UI:EUIWidget(cb, "check")
     return cb
 end
 
@@ -158,32 +168,32 @@ function UI:AddPlaceholder(eb, text)
     return ph
 end
 
--- A red X inside the right end of an edit box that empties it, dimmed while the box is empty. Call it after the box's
--- OnTextChanged script is set, so that script stays in place. tip: the X's tooltip.
+-- The game's round X at the right end of an edit box, as its own search boxes have (SearchBoxTemplate): it empties
+-- the box, and shows only while the box has text or is being typed in. Faint until the mouse is over it. Call it
+-- after the box's OnTextChanged script is set, so that script stays in place. tip: the X's tooltip.
 function UI:AddClearButton(eb, tip)
     local b = CreateFrame("Button", nil, eb:GetParent())
-    b:SetSize(20, 20)
+    b:SetSize(17, 17)
     b:SetPoint("RIGHT", eb, "RIGHT", -3, 0)
     b:SetFrameLevel(eb:GetFrameLevel() + 1)
-    b.text = UI:Text(b, 1, "CENTER")
-    b.text:SetPoint("CENTER")
-    b.text:SetText("X")
-    b.text:SetTextColor(1, 0.2, 0.2)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAtlas("common-search-clearbutton")
+    b.icon:SetSize(10, 10)
+    b.icon:SetPoint("CENTER")
+    b.icon:SetAlpha(0.5)
     local left, _, top, bottom = eb:GetTextInsets()
-    eb:SetTextInsets(left, 26, top, bottom)
-    local function Sync()
-        local filled = eb:GetText() ~= ""
-        b:SetEnabled(filled)
-        b.text:SetAlpha(filled and 1 or 0.4)
-    end
+    eb:SetTextInsets(left, 22, top, bottom)
+    local function Sync() b:SetShown(eb:HasFocus() or eb:GetText() ~= "") end
     b:SetScript("OnClick", function()
         eb:SetText("")
         eb:ClearFocus()
     end)
-    b:SetScript("OnEnter", function(s) s.text:SetTextColor(1, 0.45, 0.35) end)
-    b:SetScript("OnLeave", function(s) s.text:SetTextColor(1, 0.2, 0.2) end)
+    b:SetScript("OnEnter", function() b.icon:SetAlpha(1) end)
+    b:SetScript("OnLeave", function() b.icon:SetAlpha(0.5) end)
     if tip then UI:Tooltip(b, tip) end
     eb:HookScript("OnTextChanged", Sync)
+    eb:HookScript("OnEditFocusGained", Sync)
+    eb:HookScript("OnEditFocusLost", Sync)
     Sync()
     return b
 end
@@ -202,6 +212,10 @@ function UI:Stepper(eb, min, max, onChange)
     eb:SetJustifyH("CENTER")
     eb.minus = UI:Button(eb:GetParent(), "-", 18, 20, function() Step(-1) end)
     eb.plus = UI:Button(eb:GetParent(), "+", 18, 20, function() Step(1) end)
+    -- The game's page arrows under its art (the Forever skin).
+    eb.minus.libArrow, eb.plus.libArrow = "prev", "next"
+    UI:Reskin(eb.minus)
+    UI:Reskin(eb.plus)
     eb.plus:SetPoint("LEFT", eb, "RIGHT", 3, 0)
     eb.libEUILayout = function()
         eb.minus:ClearAllPoints()

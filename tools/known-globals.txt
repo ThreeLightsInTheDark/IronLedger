@@ -12,6 +12,7 @@ C_AddOns
 C_CVar
 C_Calendar
 C_ChatInfo
+C_ClassColor
 C_Container
 C_CurrencyInfo
 C_DateAndTime
@@ -49,6 +50,7 @@ DEFAULT_CHAT_FRAME
 DressUpFrame
 DressUpLink
 EllesmereUI
+EllesmereUIDB
 Enum
 EquipCursorItem
 FauxScrollFrame_GetOffset
@@ -74,6 +76,7 @@ GetGuildBankTransaction
 GetGuildInfo
 GetGuildRosterInfo
 GetGuildRosterLastOnline
+GetGuildRosterShowOffline
 GetInboxHeaderInfo
 GetInboxItem
 GetInboxNumItems
@@ -162,6 +165,7 @@ Minimap
 MoneyInputFrame_SetCopper
 NUM_BAG_SLOTS
 NUM_TOTAL_EQUIPPED_BAG_SLOTS
+NineSliceUtil
 OpenAllBags
 PARTY
 PickupInventoryItem
@@ -205,6 +209,7 @@ SendMailNameEditBox
 SendMailSendMoneyButton
 SendMailSubjectEditBox
 SetBinding
+SetGuildRosterShowOffline
 SetLargeGuildTabardTextures
 SetOverrideBinding
 SetOverrideBindingClick

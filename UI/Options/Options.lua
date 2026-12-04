@@ -78,15 +78,27 @@ end
 ---------------------------------------------------------------------------
 -- About
 ---------------------------------------------------------------------------
-local function BuildAbout(page)
-    O.Section(page, L["Iron Ledger"])
-    O.Note(page, L["Raid teams, signups, attendance, loot council, wishlists, crafting orders, a 50/50 raffle and guild tools. Data is shared between guild members through addon messages; there is no server."])
-    O.Note(page, format(L["Version %s. Licensed under the GPL-3.0."], IL.VERSION))
-    O.Section(page, L["Credits"])
-    O.Note(page, L["Raid loot data from ForeverDB.net (https://foreverdb.net), used under the GPL-3.0."])
-    O.Section(page, L["Commands"])
-    O.Note(page, L["/il opens the window. /il options opens these options. /il sandbox <character> starts a practice copy of the guild with that member acting as Guild Master; /il sandbox rank <rank> tests another rank's view."])
-end
+-- The About page: the library's (O.AboutPage), with the addon's links and credits, and its commands after them.
+-- What the About page and the entry in the game's AddOns list show.
+local ABOUT = {
+    icon = "Interface\\AddOns\\IronLedger\\Media\\icon",
+    button = { label = L["What's New"], onClick = function() UI:ShowWhatsNew() end },
+    links = {
+        { L["Wiki"], "https://github.com/ThreeLightsInTheDark/IronLedger/wiki" },
+        { L["Issue Tracker"], "https://github.com/ThreeLightsInTheDark/IronLedger/issues" },
+    },
+    worksWith = { { "EllesmereUI", L["window skin"] } },
+    data = { { "ForeverDB.net (https://foreverdb.net), GPL-3.0", L["raid loot"] } },
+    more = function(p)
+        O.Section(p, L["Commands"])
+        O.Note(p, L["/il opens the window. /il options opens these options. /il whatsnew shows what is new in this version. /il sandbox <character> starts a practice copy of the guild with that member acting as Guild Master; /il sandbox rank <rank> tests another rank's view."])
+    end,
+}
+
+local function BuildAbout(page) O.AboutPage(page, ABOUT) end
+
+-- Listed in the game's own Options, AddOns list, with a button that opens this window.
+O:RegisterAddOnsPanel(ABOUT)
 
 ---------------------------------------------------------------------------
 -- The General page's banner: an accent glow fading to the right between two accent lines, the guild's emblem as the

@@ -767,6 +767,10 @@ local function BuildDetail(f)
     B.tabRoster:SetPoint("TOPLEFT", 4, -122)
     B.tabGroups = UI:Button(f, L["Groups"], 90, 22, function() B.tab = "groups"; P.refresh() end)
     B.tabGroups:SetPoint("LEFT", B.tabRoster, "RIGHT", 4, 0)
+    -- They switch what the board lists: the game's tab art under the Forever skin.
+    B.tabRoster.libTab, B.tabGroups.libTab = true, true
+    UI:Reskin(B.tabRoster)
+    UI:Reskin(B.tabGroups)
     P.counts = UI:Text(f, "small")
     P.counts:SetPoint("LEFT", B.tabGroups, "RIGHT", 12, 0)
     P.counts:SetPoint("RIGHT", -4, 0)

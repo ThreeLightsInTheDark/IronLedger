@@ -54,7 +54,7 @@ function UI:AttachCompletion(eb, getMatches, up, onPick, label)
         list = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
         list:SetFrameStrata(UI.STRATA.popup)
         list:EnableMouse(true)
-        UI:Skin(list, "button")
+        UI:Skin(list, "button", true) -- solid: it opens over the controls and rows below the box
         list.rows = {}
         for i = 1, MAX_ROWS do
             local row = CreateFrame("Button", nil, list)

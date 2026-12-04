@@ -11,3 +11,4 @@ Dialog.lua
 Form.lua
 KeyBinding.lua
 Options.lua
+WhatsNew.lua

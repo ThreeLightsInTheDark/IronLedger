@@ -49,17 +49,16 @@ end
 
 -- Asks for a character by name and calls onPick(guid) when it is a guild member.
 -- Asks for a guild member by name (title names the action), suggesting matching members as you type. A name typed in full is accepted in
--- any case.
+-- any case (Roster:FindTyped).
 function UI:AskMember(title, text, onPick)
     local R = IL.Roster
     UI:Prompt(title, text, "", function(name)
-        local entry = R:ByName(name)
-        if not entry then
-            for _, guid in ipairs(R:Search(name, 50)) do
-                if strlower(R:Name(guid)) == strlower(name) then entry = R:Get(guid) end
-            end
+        local entry = R:FindTyped(name)
+        if entry then
+            onPick(entry.guid)
+        else
+            IL:Print(format(L["%s is not in the guild roster. Type the character name only, as it appears in the guild window."], name))
         end
-        if entry then onPick(entry.guid) else IL:Print(format(L["%s is not in the guild roster."], name)) end
     end, { suggest = function(typed)
         local out = {}
         for _, guid in ipairs(R:Search(typed, 8)) do
@@ -120,6 +119,8 @@ local function PageButton(n)
     b.bar:SetWidth(3)
     b.bar:SetPoint("TOPLEFT", 1, -1)
     b.bar:SetPoint("BOTTOMLEFT", 1, 1)
+    b.libList = true -- an entry in the list of pages: the game's list look under its art (the Forever skin)
+    UI:Reskin(b)
     window.navButtons[n] = b
     return b
 end
@@ -134,7 +135,7 @@ local function PlacePage(n, def, x, y, w)
     b:SetSelected(on)
     local a = UI:GetAccent()
     b.bar:SetColorTexture(a[1], a[2], a[3], 1)
-    b.bar:SetShown(on)
+    b.bar:SetShown(on and not UI:UsesGameArt()) -- the game's art marks the page with its own band
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", x, y)
     b:Show()
@@ -312,6 +313,11 @@ local function Create()
     gear:SetPoint("CENTER")
     gear:SetTexture("Interface\\Buttons\\UI-OptionsButton")
     UI:Tooltip(opts, L["Options"])
+    -- Under the game's art (the Forever skin) the window is drawn as the game's own: the addon's icon in the round
+    -- portrait at its corner, the title in the frame's title bar right of it, and the close and options buttons over
+    -- the frame's corner. The crest, glow and rule of the library's title strip give way to that.
+    UI:SetPortrait(window, "Interface\\AddOns\\IronLedger\\Media\\icon")
+    UI:WindowChrome(window, title, close, { opts })
     window.status = UI:Text(window, "small", "RIGHT")
     window.status:SetPoint("RIGHT", opts, "LEFT", -10, 0)
     window.status:SetTextColor(unpack(UI.colors.dim))
@@ -324,8 +330,21 @@ local function Create()
     window.navButtons, window.navHeads = {}, {}
 
     window.content = CreateFrame("Frame", nil, window)
-    window.content:SetPoint("TOPLEFT", window.nav, "TOPRIGHT", 8, -4)
     window.content:SetPoint("BOTTOMRIGHT", -8, 8)
+
+    -- Under the game's art the title bar is lower (20 high), and the portrait takes the top left corner: the page
+    -- list starts below the portrait, the pages just below the title bar. Under the other skins both start below
+    -- the library's taller title strip.
+    local function FitTitleBar()
+        local art = UI:UsesGameArt()
+        window.crest:SetShown(not art)
+        window.glow:SetShown(not art)
+        window.rule:SetShown(not art)
+        window.nav:SetPoint("TOPLEFT", 6, art and -62 or -TITLE_H - 4)
+        window.content:SetPoint("TOPLEFT", window, "TOPLEFT", 6 + 170 + 8, art and -30 or -TITLE_H - 8)
+    end
+    FitTitleBar()
+    UI:OnSkinChanged(FitTitleBar)
 
     local w = CreateFrame("Frame", nil, window)
     w:SetPoint("TOPLEFT", 40, -80)

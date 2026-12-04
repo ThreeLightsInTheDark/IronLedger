@@ -158,6 +158,8 @@ end
 
 function UI:Dropdown(parent, w, h, getLabel, getItems)
     local b = UI:Button(parent, "", w, h)
+    b.libBoxed = true -- a choice, not an action: a box under the game's art, where push buttons are red
+    UI:Reskin(b)
     b.text:SetJustifyH("LEFT")
     -- The down arrow.
     b.arrow = b:CreateTexture(nil, "OVERLAY")

@@ -97,6 +97,7 @@ local function CreateBrowser()
     win.title:SetPoint("TOPLEFT", 10, -8)
     local close = UI:Button(win, "X", 22, 20, function() win:Hide() end)
     close:SetPoint("TOPRIGHT", -6, -6)
+    UI:WindowChrome(win, win.title, close) -- the game's title bar and close button under its art
     local hint = UI:Text(win, "small")
     hint:SetPoint("TOPLEFT", 10, -32)
     hint:SetText(L["Click an item to add it to your wishlist, or click again to take it off. From ForeverDungeonJournal."])

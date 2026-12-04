@@ -14,7 +14,7 @@ A page with no parent and no cat is a plain top-level page. visible(), when give
 while it returns false. mine marks a page whose reset belongs to "Reset My Options". status(), when given, is a short
 text shown beside the page's link on its category's page (an integration's "Installed", say).
 
-Optional host fields for the window: optionsWidth (default 760); resetAll, a function that puts every option back,
+Optional host fields for the window: optionsWidth (default 774); resetAll, a function that puts every option back,
 which turns the button under the page list into "Reset All Options"; and for the appearance pages lockLabel (the lock
 check's label), applyLock() (run when the lock changes) and scaleTip (the scale slider's tooltip).
 
@@ -121,6 +121,7 @@ function O.Check(page, label, get, set)
     t:SetPoint("LEFT", cb, "RIGHT", 4, 0)
     t:SetText(label)
     cb.label = t
+    UI:EUIWidget(cb, "check")
     Add(function() cb:SetChecked(get()) end)
     page.y = page.y - ROW_H
     return cb
@@ -264,10 +265,14 @@ end
 ---------------------------------------------------------------------------
 -- The window's layout and its pages
 ---------------------------------------------------------------------------
-local WIDTH, MIN_HEIGHT = host.optionsWidth or 760, 300
+local WIDTH, MIN_HEIGHT, MAX_HEIGHT = host.optionsWidth or 774, 300, 640
+local LINK_H = 24 -- a row on a category's links page
 local NAV_W, NAV_ROW_H = 156, 32
 local PAGE_LEFT, PAGE_TOP = 184, -44
-O.PAGE_W = WIDTH - PAGE_LEFT - 16
+-- A page stops BAR_COL short of the window's right margin: that column is the scroll bar's, so the game's wide bar
+-- (Forever skin) never covers a page's text.
+local BAR_COL = 14
+O.PAGE_W = WIDTH - PAGE_LEFT - 16 - BAR_COL
 local SUB_INDENT, SUB_ROW_H = 14, 26
 
 local PAGES, BY_KEY = {}, {}
@@ -485,26 +490,202 @@ local function BuildLinks(page, cat)
             TabSound()
             O:Select(child.key)
         end)
-        local name = UI:Text(row, 1)
-        name:SetPoint("TOPLEFT", 8, -6)
+        -- One line each: the page's name, its status if it has one, and its description, cut short where it runs
+        -- out of room (the full text is the page's own).
+        local name = UI:Text(row, 0)
+        name:SetPoint("LEFT", 8, 0)
         name:SetText(child.label)
         name:SetTextColor(0.4, 0.75, 1)
+        local last = name
         if child.status then
             local status = UI:Text(row, -1)
             status:SetPoint("LEFT", name, "RIGHT", 10, 0)
             O.AddRefresher(function() status:SetText(child.status()) end)
+            last = status
         end
         local desc = UI:Text(row, -1)
-        desc:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
+        desc:SetPoint("LEFT", last, "RIGHT", 12, 0)
         desc:SetPoint("RIGHT", row, "RIGHT", -8, 0)
-        desc:SetWordWrap(true)
+        desc:SetJustifyH("LEFT")
+        desc:SetWordWrap(false)
         desc:SetTextColor(0.7, 0.7, 0.7)
         desc:SetText(child.desc or "")
-        local h = 6 + math.ceil(name:GetStringHeight()) + 3 + math.ceil(desc:GetStringHeight()) + 6
-        row:SetHeight(h)
+        row:SetHeight(LINK_H)
         O.AddRefresher(function() row:SetShown(Visible(child)) end)
-        page.y = page.y - h - 4
+        page.y = page.y - LINK_H - 2
     end
+end
+
+---------------------------------------------------------------------------
+-- The About page: the addon's icon, name, version and notes (its .toc's), an optional button, its links as boxes
+-- whose text can be copied, and its credits. about = { icon, button = { label, onClick }, links = { { label, url } },
+-- worksWith = { { name, what } }, data = { { name, what } }, more = function(page) for sections after the credits }.
+-- Every text is passed already translated.
+---------------------------------------------------------------------------
+local ABOUT_ICON = 96
+local LINK_BOX_W = 360 -- wide enough for an address; the page's full width made the boxes run on far past their text
+
+local function Meta(field) return C_AddOns.GetAddOnMetadata(host.name, field) end
+
+-- "name - what" for each credit, for the page and for an addon's own settings panel.
+function O.CreditLines(list)
+    local out = {}
+    for i, a in ipairs(list or {}) do out[i] = a[1] .. " - " .. a[2] end
+    return out
+end
+
+-- A box showing a URL, selected when clicked so it can be copied, and not editable.
+local function LinkBox(parent, url, w)
+    local eb = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    eb:SetSize(w, 20)
+    eb:SetAutoFocus(false)
+    eb:SetText(url)
+    eb:SetCursorPosition(0)
+    eb:SetScript("OnEditFocusGained", eb.HighlightText)
+    eb:SetScript("OnTextChanged", function(s, user)
+        if user then s:SetText(url) s:HighlightText() end
+    end)
+    eb:SetScript("OnEscapePressed", eb.ClearFocus)
+    eb:SetScript("OnEnterPressed", eb.ClearFocus)
+    return eb
+end
+
+O.LinkBox = LinkBox
+
+function O.AboutPage(page, about)
+    local icon = page:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(ABOUT_ICON, ABOUT_ICON)
+    icon:SetPoint("TOPLEFT", 0, 0)
+    icon:SetTexture(about.icon)
+    local title = UI:Text(page, 4)
+    title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 14, -2)
+    title:SetText(Meta("Title") or host.name)
+    title:SetTextColor(unpack(UI.colors.gold))
+    local version = UI:Text(page, 0)
+    version:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
+    version:SetText(L["Version"] .. " " .. (Meta("Version") or "?"))
+    version:SetTextColor(0.7, 0.7, 0.7)
+    local notes = UI:Text(page, 0)
+    notes:SetPoint("TOPLEFT", version, "BOTTOMLEFT", 0, -8)
+    notes:SetWidth(O.PAGE_W - ABOUT_ICON - 14)
+    notes:SetWordWrap(true)
+    notes:SetText(Meta("Notes") or "")
+    notes:SetTextColor(0.8, 0.8, 0.8)
+    local textH = 2 + math.ceil(title:GetStringHeight()) + 6 + math.ceil(version:GetStringHeight()) + 8
+        + math.ceil(notes:GetStringHeight())
+    page.y = -math.max(ABOUT_ICON, textH) - 4
+    if about.button then O.ActionButton(page, about.button.label, 160, about.button.onClick) end
+
+    if about.links and #about.links > 0 then
+        O.Section(page, L["Links"])
+        -- The labels are short, so the boxes start just past the widest one rather than at the controls' column,
+        -- all at the same x. The box's left border sits left of its text, hence the extra 6.
+        local rows, labelW = {}, 0
+        for i, link in ipairs(about.links) do
+            local label = O.Label(page, link[1])
+            labelW = math.max(labelW, label:GetStringWidth())
+            rows[i] = page.y - ROW_H / 2
+            page.y = page.y - ROW_H
+        end
+        local boxX = LABEL_X + math.ceil(labelW) + 16
+        for i, link in ipairs(about.links) do
+            local box = LinkBox(page, link[2], math.min(LINK_BOX_W, O.PAGE_W - boxX - 8))
+            box:SetPoint("LEFT", page, "TOPLEFT", boxX + 6, rows[i])
+            UI:EUIWidget(box, "editbox")
+        end
+    end
+
+    O.Section(page, L["Credits"])
+    -- A line as wide as the page: one too long for it (a wide font, a long credit) wraps onto the next line.
+    local function Line(text, color)
+        local t = UI:Text(page, 0)
+        t:SetPoint("TOPLEFT", 8, page.y)
+        t:SetWidth(O.PAGE_W - 8)
+        t:SetWordWrap(true)
+        t:SetText(text)
+        if color then t:SetTextColor(color, color, color) end
+        page.y = page.y - math.max(18, math.ceil(t:GetStringHeight()) + 4)
+    end
+    Line(L["Author"] .. ": " .. (Meta("Author") or "?"))
+    if about.worksWith and #about.worksWith > 0 then
+        Line(L["Works with these addons when they are installed:"], 0.7)
+        for _, text in ipairs(O.CreditLines(about.worksWith)) do Line(text) end
+    end
+    if about.data and #about.data > 0 then
+        Line(L["Data"] .. ":", 0.7)
+        for _, text in ipairs(O.CreditLines(about.data)) do Line(text) end
+    end
+    if about.more then about.more(page) end
+end
+
+-- An entry in the game's own Options, AddOns list: the About page's header, links and credits (the same about table
+-- as O.AboutPage takes, minus its button and more), and a button that opens the options window. Call it once, at
+-- load or login.
+function O:RegisterAddOnsPanel(about)
+    local panel = CreateFrame("Frame")
+    panel.name = Meta("Title") or host.name
+
+    local icon = panel:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(ABOUT_ICON, ABOUT_ICON)
+    icon:SetPoint("TOPLEFT", 16, -16)
+    icon:SetTexture(about.icon)
+
+    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+    title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 14, -4)
+    title:SetText(panel.name)
+
+    local version = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    version:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
+    version:SetText(L["Version"] .. " " .. (Meta("Version") or "?"))
+
+    local notes = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    notes:SetPoint("TOPLEFT", icon, "BOTTOMLEFT", 0, -16)
+    notes:SetPoint("RIGHT", panel, "RIGHT", -16, 0)
+    notes:SetJustifyH("LEFT")
+    notes:SetText(Meta("Notes") or "")
+
+    local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    button:SetSize(200, 24)
+    button:SetPoint("TOPLEFT", notes, "BOTTOMLEFT", 0, -16)
+    button:SetText(L["Open Options Window"])
+    button:SetScript("OnClick", function() O:Open() end)
+
+    local anchor = button
+    if about.links and #about.links > 0 then
+        local linksTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+        linksTitle:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -24)
+        linksTitle:SetText(L["Links"])
+        anchor = linksTitle
+        for _, link in ipairs(about.links) do
+            local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+            label:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
+            label:SetWidth(110)
+            label:SetJustifyH("LEFT")
+            label:SetText(link[1])
+            LinkBox(panel, link[2], LINK_BOX_W):SetPoint("LEFT", label, "RIGHT", 10, 0)
+            anchor = label
+        end
+    end
+
+    local credits = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    credits:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -24)
+    credits:SetText(L["Credits"])
+    local text = L["Author"] .. ": " .. (Meta("Author") or "?")
+    if about.worksWith and #about.worksWith > 0 then
+        text = text .. "\n\n" .. L["Works with these addons when they are installed:"] .. "\n"
+            .. table.concat(O.CreditLines(about.worksWith), "\n")
+    end
+    if about.data and #about.data > 0 then
+        text = text .. "\n\n" .. L["Data"] .. ":\n" .. table.concat(O.CreditLines(about.data), "\n")
+    end
+    local body = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    body:SetPoint("TOPLEFT", credits, "BOTTOMLEFT", 0, -8)
+    body:SetPoint("RIGHT", panel, "RIGHT", -16, 0)
+    body:SetJustifyH("LEFT")
+    body:SetSpacing(4)
+    body:SetText(text)
+
+    Settings.RegisterAddOnCategory(Settings.RegisterCanvasLayoutCategory(panel, panel.name))
 end
 
 local function ResetCategory(cat)
@@ -537,7 +718,10 @@ function O:Select(key)
     if not page or not Visible(page) then page = PAGES[1] end
     self.tab = page.key
     self.open = page.parent or (page.cat and page.key) or nil
-    for _, p in ipairs(PAGES) do p.frame:SetShown(p == page) end
+    for _, p in ipairs(PAGES) do
+        p.holder:SetShown(p == page)
+        if p.resetButton then p.resetButton:SetShown(p == page) end
+    end
     LayoutNav()
     self:RefreshNav()
 end
@@ -567,6 +751,8 @@ end
 local function BuildNav(p, page)
     local sub = page.parent ~= nil
     local b = UI:Button(p, page.label, NAV_W - (sub and SUB_INDENT or 0), sub and 22 or 28, function() NavClick(page) end)
+    b.libList = true -- an entry in the list of pages, not an action: the game's list look under its art
+    UI:Reskin(b)
     b.text:ClearAllPoints()
     b.text:SetPoint("LEFT", page.cat and 26 or 12, 0)
     b.text:SetPoint("RIGHT", -8, 0)
@@ -607,6 +793,7 @@ function O:Init()
     title:SetTextColor(unpack(UI.colors.gold))
     local close = UI:Button(p, "X", 22, 20, function() p:Hide() end)
     close:SetPoint("TOPRIGHT", -6, -6)
+    UI:WindowChrome(p, title, close)
 
     local divider = p:CreateTexture(nil, "ARTWORK")
     divider:SetColorTexture(1, 1, 1, 0.12)
@@ -619,23 +806,32 @@ function O:Init()
         BuildNav(p, page)
         if not page.parent then topRows = topRows + 1 end
         if page.cat then mostChildren = math.max(mostChildren, #page.children) end
-        local f = CreateFrame("Frame", nil, p)
-        f:SetPoint("TOPLEFT", PAGE_LEFT, PAGE_TOP)
-        f:SetPoint("BOTTOMRIGHT", -16, 12)
-        f:SetWidth(O.PAGE_W)
-        f.y = 0
-        page.frame = f
-        if page.cat then BuildLinks(f, page) else page.build(f) end
+        -- A page is the content of a scroll frame, so one taller than the window scrolls; its reset button stays
+        -- below the scrolling part.
         local reset = page.cat and function() ResetCategory(page) end or page.reset
+        local holder = CreateFrame("ScrollFrame", nil, p)
+        holder:SetPoint("TOPLEFT", PAGE_LEFT, PAGE_TOP)
+        holder:SetPoint("BOTTOMRIGHT", -16 - BAR_COL, reset and 12 + 24 + 8 or 12)
+        local f = CreateFrame("Frame", nil, holder)
+        f:SetSize(O.PAGE_W, 1)
+        f.y = 0
+        holder:SetScrollChild(f)
+        page.frame, page.holder = f, holder
+        if page.cat then BuildLinks(f, page) else page.build(f) end
+        f:SetHeight(math.max(1, -f.y))
+        -- Under the game's art the bar stands in its own column, at the window's right margin.
+        holder.libBarInset = -BAR_COL
+        UI:AttachScrollbar(holder, nil, holder, { top = 0, bottom = 0 }, f)
         if reset then
-            O.ResetButton(f, page.cat and L["Reset This Category"] or L["Reset This Page"], 150, reset)
-                :SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+            page.resetButton = O.ResetButton(p, page.cat and L["Reset This Category"] or L["Reset This Page"], 150, reset)
+            page.resetButton:SetPoint("BOTTOMRIGHT", -16, 12)
         end
-        tallest = math.max(tallest, 56 - f.y)
+        tallest = math.max(tallest, -f.y + (reset and 24 + 8 or 0) + 12)
     end
     -- Tall enough for the list with its longest category open, and the reset button under it.
+    -- No taller than MAX_HEIGHT: a page taller than that scrolls.
     local navH = topRows * NAV_ROW_H + mostChildren * SUB_ROW_H
-    p:SetHeight(math.max(tallest, -PAGE_TOP + navH + 12 + 24 + 12))
+    p:SetHeight(math.min(MAX_HEIGHT, math.max(-PAGE_TOP + tallest, -PAGE_TOP + navH + 12 + 24 + 12)))
 
     if host.resetAll then
         O.ResetButton(p, L["Reset All Options"], NAV_W, host.resetAll):SetPoint("BOTTOMLEFT", 12, 12)

@@ -71,6 +71,7 @@ Libs\ThreeLightsLib\Dialog.lua
 Libs\ThreeLightsLib\Form.lua
 Libs\ThreeLightsLib\KeyBinding.lua
 Libs\ThreeLightsLib\Options.lua
+Libs\ThreeLightsLib\WhatsNew.lua
 UI\Common\Guild.lua
 UI\Common\Window.lua
 UI\Panels\Home.lua
@@ -98,6 +99,7 @@ UI\LootCouncil\Response.lua
 UI\LootCouncil\Voting.lua
 UI\Options\Setting.lua
 UI\Options\Options.lua
+UI\WhatsNew.lua
 UI\Minimap.lua
 
 # Test tool for the sandbox, kept apart from the addon (Dev/SandboxFakes.lua).

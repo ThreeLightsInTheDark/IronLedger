@@ -363,6 +363,8 @@ function Client:MakeEnv()
                 m.officerNote, m.online, 0, m.class, 0, 0, false, false, 4, m.guid
         end,
         GuildControlGetNumRanks = function() return #w.ranks end,
+        GetGuildRosterShowOffline = function() return true end,
+        SetGuildRosterShowOffline = function() end,
         GuildControlGetRankName = function(i) return w.ranks[i] end,
         C_GuildInfo = { GuildRoster = function() w:Schedule(0.1, function() client:Event("GUILD_ROSTER_UPDATE") end, client) end },
         CanEditPublicNote = function() return me.rankIndex <= 1 end,

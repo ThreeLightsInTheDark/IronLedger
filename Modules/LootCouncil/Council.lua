@@ -609,8 +609,7 @@ function Council:Respond(n, choice, bis, note)
     local v = View()
     local item = v and v.items[n]
     if not item then return end
-    item.mine = { sid = v.sid, n = n, choice = choice, bis = bis or nil, note = note,
-        eq = v.test and {} or Council:Equipped(item.link) }
+    item.mine = { sid = v.sid, n = n, choice = choice, bis = bis or nil, note = note, eq = Council:Equipped(item.link) }
     ToHost("LC_RESP", item.mine)
     IL:Changed("lc")
 end
@@ -650,18 +649,19 @@ function Council:TakeOver()
 end
 
 ---------------------------------------------------------------------------
--- Test mode: simulated raiders answer, vote and decide with short delays.
+-- Test mode: simulated raiders answer, vote and decide with short delays. They wear the host's own gear, so the
+-- Equipped and Gain columns show something.
 ---------------------------------------------------------------------------
 Bot = function(guid, msgType, p)
     local s = Session()
     if not s or not s.test then return end
     if msgType == "LC_OPEN" then
-        for n in ipairs(p.items) do
+        for n, link in ipairs(p.items) do
             C_Timer.After(1 + math.random() * 8, function()
                 local roll = math.random()
                 local choice = roll < 0.45 and "pass" or S.CHOICES[math.random(5)]
                 hostHandlers.LC_RESP({ sid = p.sid, n = n, choice = choice, bis = math.random() < 0.2,
-                    note = math.random() < 0.3 and L["(test response)"] or nil, eq = {} }, guid)
+                    note = math.random() < 0.3 and L["(test response)"] or nil, eq = Council:Equipped(link) }, guid)
             end)
         end
     elseif msgType == "LC_CANDS" then
@@ -698,7 +698,8 @@ function Council:Test(links)
 end
 
 ---------------------------------------------------------------------------
--- Candidate columns. Other modules add theirs: get(guid, item) -> text, r, g, b
+-- Candidate columns. Other modules add theirs: get(cand, item, icon) -> text, r, g, b, where icon(link) is the item's
+-- icon as text, from the window.
 ---------------------------------------------------------------------------
 function Council:RegisterColumn(def)
     Council.columns[#Council.columns + 1] = def
@@ -709,11 +710,12 @@ local function ItemLevel(link)
     return link and C_Item.GetDetailedItemLevelInfo(link) or nil
 end
 
-Council:RegisterColumn({ id = "eq", title = L["Equipped"], order = 20, width = 90, get = function(c)
+-- Two items (rings, trinkets, main and off hand) each get their icon before their item level; hovering shows both.
+Council:RegisterColumn({ id = "eq", title = L["Equipped"], order = 20, width = 100, icon = false, get = function(c, _, icon)
     local parts = {}
-    for _, link in ipairs(c.eq or {}) do parts[#parts + 1] = tostring(ItemLevel(link) or "?") end
-    return #parts > 0 and table.concat(parts, "/") or "-"
-end, link = function(c) return c.eq and c.eq[1] end })
+    for _, link in ipairs(c.eq or {}) do parts[#parts + 1] = icon(link) .. tostring(ItemLevel(link) or "?") end
+    return #parts > 0 and table.concat(parts, "  ") or "-"
+end, link = function(c) return c.eq end })
 
 Council:RegisterColumn({ id = "ilvl", title = L["Gain"], order = 21, width = 44, get = function(c, item)
     local new = ItemLevel(item.link)

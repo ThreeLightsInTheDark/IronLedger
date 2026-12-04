@@ -115,8 +115,10 @@ local function SaveTeam()
     local typed = strtrim(TF.leader:GetText())
     local leader
     if typed ~= "" then
-        local entry = IL.Roster:ByName(typed)
-        if not entry then return IL:Print(format(L["%s is not in the guild roster."], typed)) end
+        local entry = IL.Roster:FindTyped(typed)
+        if not entry then
+            return IL:Print(format(L["%s is not in the guild roster. Type the character name only, as it appears in the guild window."], typed))
+        end
         leader = entry.guid
     end
     if TF.editing then

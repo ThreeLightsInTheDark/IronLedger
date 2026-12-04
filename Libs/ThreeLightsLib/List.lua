@@ -6,7 +6,9 @@ local UI = ns.UI
 
 ---------------------------------------------------------------------------
 -- Scrolling list with columns.
--- opts.columns: { { title, width (0 = fill), get = function(row) -> text, r, g, b; link = function(row);
+-- opts.columns: { { title, width (0 = fill), get = function(row) -> text, r, g, b; link = function(row) -> a link, or a
+--   list of item links (two rings, say) that the tooltip shows side by side and that get no automatic icon (put
+--   UI.ItemIconText in the text);
 --   portrait = function(row) -> texture, dot } }. portrait draws a 16 pixel picture before the cell's text (a class
 --   icon, say), with a small status dot on its lower-right corner when dot is a color { r, g, b }.
 -- opts.onClick(row, mouseButton), opts.rowHeight, opts.selectable (highlight the clicked row)
@@ -16,14 +18,18 @@ local UI = ns.UI
 --   money, ranks), else by its text: a number when the text starts with one, otherwise the text ignoring case and
 --   color codes. col.sort = false leaves a column unsortable. Rows with no value ("" or "-") go last either way.
 ---------------------------------------------------------------------------
--- The icon before an item's name in a list cell: for columns that link an item (col.link), unless col.icon == false.
--- From the game's built-in item data, so it shows before the item itself has loaded.
-local function ItemIcon(col, item)
-    if not col.link or col.icon == false then return "" end
-    local link = col.link(item)
+-- An item's icon as text, with a space after it, or "" when link is not an item link. From the game's built-in item
+-- data, so it shows before the item itself has loaded.
+function UI.ItemIconText(link)
     if type(link) ~= "string" or not link:find("item:", 1, true) then return "" end
     local icon = select(5, C_Item.GetItemInfoInstant(link))
     return icon and ("|T" .. icon .. ":0|t ") or ""
+end
+
+-- The icon before an item's name in a list cell: for columns that link an item (col.link), unless col.icon == false.
+local function ItemIcon(col, item)
+    if not col.link or col.icon == false then return "" end
+    return UI.ItemIconText(col.link(item))
 end
 
 -- A cell's text without color codes, pictures or link markup (an item link becomes "[Name]"). For sort values.
@@ -189,9 +195,46 @@ function UI:List(parent, opts)
         end
     end
 
+    -- The cell's link, or its list of links when there is more than one. An empty list is no link.
     local function LinkCell(row, i)
         local col = i and list.columns[i]
-        return col and col.link and col.link(row.item) or nil
+        local link = col and col.link and col.link(row.item) or nil
+        if type(link) == "table" then
+            if #link <= 1 then return link[1] end
+            return link
+        end
+        return link
+    end
+
+    -- A cell with several items: the second and third show in the game's comparison tooltips beside the first, to the
+    -- right of it, or to the left when the screen has no room.
+    local EXTRA = { "ShoppingTooltip1", "ShoppingTooltip2" }
+
+    local function HideExtra()
+        for _, name in ipairs(EXTRA) do
+            local tip = _G[name]
+            if tip and tip:IsShown() then tip:Hide() end
+        end
+    end
+
+    local function ShowExtra(links)
+        local prev = GameTooltip
+        local width = 0
+        for k = 2, math.min(#links, #EXTRA + 1) do
+            local tip = _G[EXTRA[k - 1]]
+            tip:SetOwner(GameTooltip, "ANCHOR_NONE")
+            tip:SetHyperlink(links[k])
+            tip:Show()
+            width = width + tip:GetWidth() * tip:GetEffectiveScale()
+        end
+        local right = (GameTooltip:GetRight() or 0) * GameTooltip:GetEffectiveScale()
+        local left = right + width > UIParent:GetRight() * UIParent:GetEffectiveScale()
+        for k = 2, math.min(#links, #EXTRA + 1) do
+            local tip = _G[EXTRA[k - 1]]
+            tip:ClearAllPoints()
+            if left then tip:SetPoint("TOPRIGHT", prev, "TOPLEFT") else tip:SetPoint("TOPLEFT", prev, "TOPRIGHT") end
+            prev = tip
+        end
     end
 
     -- What the tooltip should show for the mouse's spot in a row: an item link cell shows the item; a cell whose text
@@ -209,6 +252,7 @@ function UI:List(parent, opts)
     local function ShowTip(row)
         local key, i, link = Target(row)
         row.tipItem, row.tipKey = row.item, key
+        HideExtra()
         local cut = key:sub(1, 3) == "cut"
         if key == "none" or (key == "row" and not opts.tooltip) then
             GameTooltip:Hide()
@@ -216,7 +260,9 @@ function UI:List(parent, opts)
         end
         GameTooltip:SetOwner(row, "ANCHOR_NONE")
         UI.TooltipAtCursor()
-        if link then
+        if type(link) == "table" then
+            GameTooltip:SetHyperlink(link[1])
+        elseif link then
             GameTooltip:SetHyperlink(link)
         else
             if cut then
@@ -234,6 +280,7 @@ function UI:List(parent, opts)
             end
         end
         GameTooltip:Show()
+        if type(link) == "table" then ShowExtra(link) end
     end
 
     local function RowUpdate(row)
@@ -249,6 +296,7 @@ function UI:List(parent, opts)
     local function RowLeave(row)
         row:SetScript("OnUpdate", nil)
         row.tipItem, row.tipKey = nil, nil
+        HideExtra()
         GameTooltip:Hide()
     end
 
