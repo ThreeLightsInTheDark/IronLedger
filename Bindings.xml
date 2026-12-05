@@ -1,0 +1,15 @@
+<Bindings>
+	<Binding name="CLICK IronLedgerKey_ready:LeftButton" header="IRONLEDGER" category="ADDONS"/>
+	<Binding name="CLICK IronLedgerKey_buffcheck:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK IronLedgerKey_postbuffs:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK IronLedgerKey_postcons:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK IronLedgerKey_report:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK IronLedgerKey_pull:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK IronLedgerKey_council:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK IronLedgerKey_invite:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK IronLedgerKey_mine:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK IronLedgerKey_main:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK IronLedgerKey_readiness:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK IronLedgerKey_schedule:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK IronLedgerKey_lcwindow:LeftButton" category="ADDONS"/>
+</Bindings>

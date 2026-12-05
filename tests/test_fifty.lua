@@ -35,6 +35,17 @@ test("tickets: whole fees count, capped, remainders and non-members refunded", f
     eq(t.refunds["Alice-IronRealm"] or t.refunds["Alice"], 5 * G, "Alice refund")
     eq(t.refunds["Bob-IronRealm"] or t.refunds["Bob"], 30 * G, "Bob refund")
     eq(t.refunds["Stranger-OtherRealm"], 10 * G, "stranger refund")
+    local why = c[4].IL.FiftyFifty:RefundReasons(round)
+    local alice = why["Alice-IronRealm"] or why["Alice"]
+    local bob = why["Bob-IronRealm"] or why["Bob"]
+    truthy(alice:find("whole ticket", 1, true) and not alice:find("at most", 1, true), "Alice: a remainder only")
+    truthy(bob:find("at most 3", 1, true) and not bob:find("whole ticket", 1, true), "Bob: over the maximum only")
+    truthy(why["Stranger-OtherRealm"]:find("roster", 1, true), "stranger: not a member")
+    -- The refund mail carries the reason.
+    runner.money = 1000 * G
+    runner:Event("MAIL_SHOW")
+    truthy(runner.IL.FiftyFifty:Refund(round, "Stranger-OtherRealm", 10 * G), "refund mailed")
+    truthy(runner.sent[1].body:find("not in the guild's roster", 1, true), "with why in the mail")
 end)
 
 test("mail arriving after closing counts during the grace period only", function(w)
@@ -74,4 +85,53 @@ test("the draw is frozen, rolled by the server and checkable everywhere", functi
     eq(r.d.guildAmount, 20 * G, "guild half")
     eq(r.d.payout, 20 * G, "winner half")
     truthy(runner.chat and #runner.chat >= 1, "winner announced")
+end)
+
+test("entering at the mailbox: one click mails the fee, capped by the maximum and the gold carried", function(w)
+    local c, runner = Setup(w)
+    local alice = c[3]
+    local F = alice.IL.FiftyFifty
+    eq(F:Entry(), nil, "nothing to enter with no round open")
+    local id = runner.IL.FiftyFifty:Open(math.floor(w.now) + 86400)
+    w:Advance(10)
+    alice.money = 25 * G
+    local e = F:Entry()
+    eq(e.runner, runner.member.guid, "mailed to the Runner")
+    eq(e.left, 3, "three tickets to buy")
+    eq(e.can, 2, "gold for two")
+    falsy(F:Enter(1), "not away from a mailbox")
+    alice:Event("MAIL_SHOW")
+    truthy(F:AtMailbox(), "at the mailbox")
+    falsy(F:Enter(3), "not more than the gold pays for")
+    truthy(F:Enter(2), "two tickets mailed")
+    w:Advance(2)
+    eq(#alice.sent, 1, "one mail")
+    eq(alice.sent[1].money, 20 * G, "two fees")
+    eq(alice.sent[1].to, runner.member.name, "to the Runner by name")
+    e = F:Entry()
+    eq(e.bought, 2, "counted before the Runner collects")
+    eq(e.pending, 2, "and shown as not collected")
+    eq(e.can, 0, "no gold for a third")
+    -- The Runner collects: the entry is recorded and no longer pending.
+    runner.inbox = { { sender = alice.member.name, money = 20 * G } }
+    runner.IL.FiftyFifty:Collect()
+    w:Advance(10)
+    alice.money = 100 * G
+    e = F:Entry()
+    eq(e.bought, 2, "still two")
+    eq(e.pending, 0, "collected")
+    eq(e.can, 1, "one left under the maximum of 3")
+    truthy(F:Enter(1), "the third")
+    w:Advance(2)
+    eq(F:Entry().left, 0, "at the maximum")
+    falsy(F:Enter(1), "no fourth")
+    eq(runner.IL.FiftyFifty:Runner(), nil, "the only Runner has nobody to mail")
+    -- Not This Round lasts for the round only.
+    local bob = c[4].IL.FiftyFifty
+    c[4].money = 100 * G
+    bob:SkipRound()
+    truthy(bob:Entry().skip, "skipped")
+    alice:Event("MAIL_CLOSED")
+    falsy(F:AtMailbox(), "mailbox closed")
+    eq(alice.IL.Sync:Get("fiftyRounds", id).d.state, "open", "round untouched")
 end)

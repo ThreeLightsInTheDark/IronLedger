@@ -63,9 +63,8 @@ function Attendance:IsRecorder()
         if guid ~= me and peer and GetTime() - peer.lastHeard < 900 and IL.Perm:Has(guid, "attendance.record") then
             -- The raid leader records when able.
             for i = 1, GetNumGroupMembers() do
-                local name, rank = GetRaidRosterInfo(i)
-                local entry = name and IL.Roster:ByName(name)
-                if entry and entry.guid == guid and rank == 2 then return false end
+                local _, rank = GetRaidRosterInfo(i)
+                if rank == 2 and UnitGUID("raid" .. i) == guid then return false end
             end
             if guid < lowest then lowest = guid end
         end

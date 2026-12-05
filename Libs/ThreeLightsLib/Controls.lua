@@ -59,15 +59,9 @@ function UI.TextCutOff(b)
     return fs:GetStringWidth() > room + 0.5
 end
 
--- Hover lights the border with the accent; a selected button keeps it. A label that doesn't fit shows in full above.
+-- Hover lights the button as its skin has it (UI.SetHover). A label that doesn't fit shows in full above.
 local function ButtonEnter(s)
-    -- A button EllesmereUI painted has its own hover and no backdrop border to light.
-    if s:IsEnabled() and not (s.libEUIButton and UI.EUI()) then s:SetBackdropBorderColor(unpack(UI:GetAccent())) end
-    -- Under the game's art (the Forever skin) a red button's gold label turns white under the mouse.
-    if s.libRed and s.libRed.on then
-        s.libRed.over = true
-        s.libRedPaint(s)
-    end
+    UI.SetHover(s, true)
     if UI.TextCutOff(s) then
         GameTooltip:SetOwner(s, "ANCHOR_TOP")
         GameTooltip:AddLine(s.text:GetText(), 1, 1, 1)
@@ -75,13 +69,7 @@ local function ButtonEnter(s)
     end
 end
 local function ButtonLeave(s)
-    if not (s.libEUIButton and UI.EUI()) then
-        s:SetBackdropBorderColor(unpack(s.selected and UI:GetAccent() or UI.ActiveSkin().button.border))
-    end
-    if s.libRed and s.libRed.on then
-        s.libRed.over = nil
-        s.libRedPaint(s)
-    end
+    UI.SetHover(s, false)
     if GameTooltip:IsOwned(s) then GameTooltip:Hide() end
 end
 local function ButtonSetActive(s, on)
@@ -103,7 +91,7 @@ function UI:Button(parent, label, w, h, onClick, secure, name)
     b.text:SetPoint("LEFT", 4, 0)
     b.text:SetPoint("RIGHT", -4, 0)
     b.text:SetText(label)
-    UI:Reskin(b) -- again now that it has its label, which a skin may color (the game's art: gold on a red button)
+    UI:Reskin(b) -- again now that it has its label, which a skin may color (the Forever skin: gold on a red button)
     b:SetScript("OnEnter", ButtonEnter)
     b:SetScript("OnLeave", ButtonLeave)
     if secure then
@@ -126,14 +114,45 @@ function UI:Button(parent, label, w, h, onClick, secure, name)
     return b
 end
 
+-- The usual title bar of a window: an X button at its top right corner that hides it (or runs onClose), handed to
+-- the skin with the window's title text (UI:WindowChrome), which is anchored already. extras: the other buttons of
+-- the title bar. Returns the close button.
+function UI:TitleBar(f, title, extras, onClose)
+    local close = UI:Button(f, "X", 22, 20, onClose or function() f:Hide() end)
+    close:SetPoint("TOPRIGHT", -6, -6)
+    UI:WindowChrome(f, title, close, extras)
+    return close
+end
+
+-- A row of tabs: buttons that switch what is shown under them, w by h each and gap apart. tabs lists them left to
+-- right as { key, label, tooltip (optional) }; onPick(key) runs on a click. Returns the row: row[key] is a tab's
+-- button, row.first and row.last the ones at its ends, and row:Select(key) marks the open one. The caller anchors
+-- row.first; the others follow it.
+function UI:Tabs(parent, tabs, w, h, gap, onPick)
+    local row = {}
+    local prev
+    for _, tab in ipairs(tabs) do
+        local key = tab[1]
+        local b = UI:SetLook(UI:Button(parent, tab[2], w, h, function() onPick(key) end), "tab")
+        if tab[3] then UI:Tooltip(b, tab[3]) end
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", gap, 0) end
+        row[key] = b
+        row.first = row.first or b
+        prev = b
+    end
+    row.last = prev
+    function row:Select(open)
+        for _, tab in ipairs(tabs) do UI.SetSelected(row[tab[1]], tab[1] == open) end
+    end
+    return row
+end
+
 function UI:Check(parent, label, onClick)
-    local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-    cb:SetSize(24, 24)
+    local cb = UI:CheckBox(parent)
     cb.label = UI:Text(cb, "normal")
     cb.label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
     cb.label:SetText(label or "")
     if onClick then cb:SetScript("OnClick", function(s) onClick(s:GetChecked() and true or false) end) end
-    UI:EUIWidget(cb, "check")
     return cb
 end
 
@@ -154,8 +173,8 @@ local function TakeLinks(eb, onLink)
 end
 
 -- Gray hint text in an empty edit box, gap pixels right of where typed text starts, so the blinking cursor sits just
--- before it instead of over its first letter. It follows the box's text inset, which EllesmereUI's restyle changes
--- (UI:EUIWidget calls eb.libPlaceholder again then). The caller shows and hides it.
+-- before it instead of over its first letter. It follows the box's text inset, which a skin's restyle changes
+-- (eb.libPlaceholder is called again then, see UI:SkinInput). The caller shows and hides it.
 local PLACEHOLDER_GAP = 3
 function UI:AddPlaceholder(eb, text)
     local ph = UI:Text(eb, -1)
@@ -198,8 +217,31 @@ function UI:AddClearButton(eb, tip)
     return b
 end
 
+-- The game's magnifying glass at the left end of a search box under the Forever skin, as its own search boxes have
+-- (SearchBoxTemplate), with the text starting right of it. Under the other skins the box is as it was.
+function UI:AddSearchIcon(eb)
+    local glass = eb:CreateTexture(nil, "OVERLAY")
+    glass:SetAtlas("common-search-magnifyingglass")
+    glass:SetSize(10, 10)
+    glass:SetPoint("LEFT", 1, -1)
+    glass:SetVertexColor(0.6, 0.6, 0.6)
+    local shifted = false
+    local function Fit()
+        local art = UI:UsesGameArt()
+        glass:SetShown(art)
+        if art ~= shifted then
+            shifted = art
+            local left, right, top, bottom = eb:GetTextInsets()
+            eb:SetTextInsets(left + (art and 12 or -12), right, top, bottom)
+            if eb.libPlaceholder then eb.libPlaceholder() end
+        end
+    end
+    UI:OnSkinChanged(Fit)
+    Fit()
+end
+
 -- - / + buttons either side of a numeric edit box (Shift steps by 10); onChange gets the new value. Made for a box
--- from InputBoxTemplate, whose left cap is drawn about 5 pixels outside the frame; EllesmereUI's restyled box has no
+-- from InputBoxTemplate, whose left cap is drawn about 5 pixels outside the frame; a box a skin restyled has no
 -- cap, so there both gaps are equal.
 function UI:Stepper(eb, min, max, onChange)
     local function Step(delta)
@@ -210,18 +252,13 @@ function UI:Stepper(eb, min, max, onChange)
         if onChange then onChange(v) end
     end
     eb:SetJustifyH("CENTER")
-    eb.minus = UI:Button(eb:GetParent(), "-", 18, 20, function() Step(-1) end)
-    eb.plus = UI:Button(eb:GetParent(), "+", 18, 20, function() Step(1) end)
-    -- The game's page arrows under its art (the Forever skin).
-    eb.minus.libArrow, eb.plus.libArrow = "prev", "next"
-    UI:Reskin(eb.minus)
-    UI:Reskin(eb.plus)
+    eb.minus = UI:SetLook(UI:Button(eb:GetParent(), "-", 18, 20, function() Step(-1) end), "prev")
+    eb.plus = UI:SetLook(UI:Button(eb:GetParent(), "+", 18, 20, function() Step(1) end), "next")
     eb.plus:SetPoint("LEFT", eb, "RIGHT", 3, 0)
-    eb.libEUILayout = function()
+    UI:AddRefit(eb, function(cap)
         eb.minus:ClearAllPoints()
-        eb.minus:SetPoint("RIGHT", eb, "LEFT", UI.EUI() and -3 or -8, 0)
-    end
-    eb.libEUILayout()
+        eb.minus:SetPoint("RIGHT", eb, "LEFT", -3 - cap, 0)
+    end)
 end
 
 -- opts: numeric, onEnter(text), onChange(text), maxLetters, links (true, or a function(link)) to take shift-clicks,

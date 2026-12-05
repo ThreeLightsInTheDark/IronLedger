@@ -14,6 +14,7 @@ function DB:Open()
     db.account.chars = db.account.chars or {}
     db.account.ui = db.account.ui or {}
     db.account.minimap = db.account.minimap or {}
+    db.account.quick = db.account.quick or {}  -- the quick buttons (UI/Launcher.lua)
     db.guilds = db.guilds or {}
     IronLedgerDB = db
     IL.db = db

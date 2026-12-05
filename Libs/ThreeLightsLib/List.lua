@@ -74,12 +74,12 @@ end
 function UI:List(parent, opts)
     local rowH = opts.rowHeight or 20
     local list = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    list.libList = true  -- menus opened for its rows open at the mouse (UI:OpenMenu)
+    list.libRowMenus = true  -- menus opened for its rows open at the mouse (UI:OpenMenu)
     UI:Skin(list, "panel")
     list.rows, list.data, list.source, list.columns = {}, {}, {}, opts.columns
     list.header = CreateFrame("Frame", nil, list)
     list.header:SetPoint("TOPLEFT", 4, -2)
-    list.header:SetPoint("TOPRIGHT", -UI.BAR_GUTTER, -2)
+    list.header:SetPoint("TOPRIGHT", -UI:BarGutter(), -2)
     list.header:SetHeight(18)
     -- A faint accent band behind the column titles, so they read as a header.
     list.headerBg = list:CreateTexture(nil, "BORDER")
@@ -206,31 +206,80 @@ function UI:List(parent, opts)
         return link
     end
 
-    -- A cell with several items: the second and third show in the game's comparison tooltips beside the first, to the
-    -- right of it, or to the left when the screen has no room.
-    local EXTRA = { "ShoppingTooltip1", "ShoppingTooltip2" }
+    -- A cell with several items: the second and third show in tooltips of the library's own beside the first, to
+    -- the right of it, or to the left when the screen has no room. The game's comparison tooltips are not used and
+    -- are kept hidden meanwhile: the game fills and places them itself (the viewer's own equipped item, on hover or
+    -- on Shift), which would land on top of these.
+    local EXTRA = { "ListTip1", "ListTip2" }
+    local GAME_COMPARE = { "ShoppingTooltip1", "ShoppingTooltip2" }
+    local extraShown = false
 
-    local function HideExtra()
-        for _, name in ipairs(EXTRA) do
+    local function ExtraTip(k)
+        local name = ns.LibHost.name .. EXTRA[k]
+        return _G[name] or CreateFrame("GameTooltip", name, UIParent, "GameTooltipTemplate")
+    end
+
+    local function HideGameCompare()
+        for _, name in ipairs(GAME_COMPARE) do
             local tip = _G[name]
             if tip and tip:IsShown() then tip:Hide() end
         end
     end
 
-    local function ShowExtra(links)
+    local tags = {}  -- the label boxes over the tooltips (Label, below)
+
+    local function HideExtra()
+        if not extraShown then return end
+        extraShown = false
+        for k = 1, #EXTRA do ExtraTip(k):Hide() end
+        for _, tag in pairs(tags) do tag:Hide() end
+    end
+
+    -- A column's linkLabels(row) names each item of a several-item cell ({ "Dropped", "Equipped", ... }); the name
+    -- shows in a small box standing on top of that item's tooltip, at its left.
+    local function Label(tip, labels, k)
+        local tag = tags[k]
+        if not (labels and labels[k]) then
+            if tag then tag:Hide() end
+            return
+        end
+        if not tag then
+            tag = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+            tag:SetFrameStrata("TOOLTIP")
+            tag:SetBackdrop({ bgFile = UI.WHITE, edgeFile = UI.WHITE, edgeSize = 1 })
+            tag:SetBackdropColor(0.05, 0.05, 0.05, 0.95)
+            tag.text = UI:Text(tag, "small")
+            tag.text:SetWordWrap(false)
+            tag.text:SetPoint("CENTER")
+            tags[k] = tag
+        end
+        local r, g, b = unpack(UI:GetAccent())
+        tag:SetBackdropBorderColor(r, g, b, 0.9)
+        tag.text:SetTextColor(r, g, b)
+        tag.text:SetText(labels[k])
+        tag:SetSize(tag.text:GetStringWidth() + 16, 20)
+        tag:ClearAllPoints()
+        tag:SetPoint("BOTTOMLEFT", tip, "TOPLEFT", 2, 1)
+        tag:Show()
+    end
+
+    local function ShowExtra(links, labels)
+        extraShown = true
+        HideGameCompare()
         local prev = GameTooltip
         local width = 0
         for k = 2, math.min(#links, #EXTRA + 1) do
-            local tip = _G[EXTRA[k - 1]]
+            local tip = ExtraTip(k - 1)
             tip:SetOwner(GameTooltip, "ANCHOR_NONE")
             tip:SetHyperlink(links[k])
+            Label(tip, labels, k)
             tip:Show()
             width = width + tip:GetWidth() * tip:GetEffectiveScale()
         end
         local right = (GameTooltip:GetRight() or 0) * GameTooltip:GetEffectiveScale()
         local left = right + width > UIParent:GetRight() * UIParent:GetEffectiveScale()
         for k = 2, math.min(#links, #EXTRA + 1) do
-            local tip = _G[EXTRA[k - 1]]
+            local tip = ExtraTip(k - 1)
             tip:ClearAllPoints()
             if left then tip:SetPoint("TOPRIGHT", prev, "TOPLEFT") else tip:SetPoint("TOPLEFT", prev, "TOPRIGHT") end
             prev = tip
@@ -260,6 +309,8 @@ function UI:List(parent, opts)
         end
         GameTooltip:SetOwner(row, "ANCHOR_NONE")
         UI.TooltipAtCursor()
+        local col = i and list.columns[i]
+        local labels = type(link) == "table" and col and col.linkLabels and col.linkLabels(row.item) or nil
         if type(link) == "table" then
             GameTooltip:SetHyperlink(link[1])
         elseif link then
@@ -280,11 +331,15 @@ function UI:List(parent, opts)
             end
         end
         GameTooltip:Show()
-        if type(link) == "table" then ShowExtra(link) end
+        if type(link) == "table" then
+            ShowExtra(link, labels)
+            Label(GameTooltip, labels, 1)
+        end
     end
 
     local function RowUpdate(row)
         if GameTooltip:IsOwned(row) then UI.TooltipAtCursor() end
+        if extraShown then HideGameCompare() end
         if row.item ~= row.tipItem or Target(row) ~= row.tipKey then ShowTip(row) end
     end
 
@@ -304,7 +359,7 @@ function UI:List(parent, opts)
         local row = CreateFrame("Button", nil, list)
         row:SetHeight(rowH)
         row:SetPoint("TOPLEFT", 2, -22 - (i - 1) * rowH)
-        row:SetPoint("TOPRIGHT", -UI.BAR_GUTTER, -22 - (i - 1) * rowH)
+        row:SetPoint("TOPRIGHT", -UI:BarGutter(), -22 - (i - 1) * rowH)
         row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         local hl = row:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
@@ -442,5 +497,10 @@ function UI:List(parent, opts)
     end
 
     list:SetScript("OnSizeChanged", function() list:Refresh() end)
+    -- The bar's column follows the skin (UI:BarGutter): the header and the rows made so far move with it.
+    UI:OnSkinChanged(function()
+        list.header:SetPoint("TOPRIGHT", -UI:BarGutter(), -2)
+        for i, row in ipairs(list.rows) do row:SetPoint("TOPRIGHT", -UI:BarGutter(), -22 - (i - 1) * rowH) end
+    end)
     return list
 end

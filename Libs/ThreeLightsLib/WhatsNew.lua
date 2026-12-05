@@ -104,12 +104,8 @@ local function Create()
     -- title bar, as on the game's own windows (ApplyLook places the rest).
     UI:SetPortrait(f, opts.icon)
     UI:WindowChrome(f, f.title, nil)
-    -- Behind the logo and title, an accent glow fading to the right, with a thin accent line under it. Placed
-    -- inside the skin's border each time it opens (UI:ShowWhatsNew).
-    f.glow = f:CreateTexture(nil, "BACKGROUND", nil, 1)
-    f.glow:SetTexture(UI.FADE)
-    f.rule = f:CreateTexture(nil, "ARTWORK")
-    f.rule:SetHeight(1)
+    -- Behind the logo and title, an accent glow fading to the right, with a thin accent line under it.
+    UI:TitleGlow(f, f.libTitleH, { glow = 0.32 })
     f.lines = {}
     -- The notes of the versions before and after the one shown.
     local function Step(by)
@@ -134,32 +130,18 @@ local function Create()
     return f
 end
 
--- The header's glow and line: inside the skin's border, in the accent color, and not under the game's art (the
--- Forever skin), whose own title bar takes their place. Again on a skin or accent change.
-local ART_TOP = 62 -- under the game's art: where the notes start, below the portrait
-
+-- The header under the game's art (the Forever skin): the logo is the window's portrait, so the welcome line sits
+-- under the title bar, right of the portrait. Returns how far down the notes start.
 local function ApplyLook(f)
-    local a = UI:GetAccent()
-    local edge = UI:WindowEdge()
-    local art = UI:UsesGameArt()
+    local art = UI:ArtMetrics()
     f.logo:SetShown(not art)
     f.welcome:ClearAllPoints()
     if art then
-        f.welcome:SetPoint("TOPLEFT", f, "TOPLEFT", 62, -30) -- under the title bar, right of the portrait
-    else
-        f.welcome:SetPoint("TOPLEFT", f.logo, "RIGHT", 12, -2)
+        f.welcome:SetPoint("TOPLEFT", f, "TOPLEFT", art.portrait, -art.top)
+        return art.portrait -- below the portrait
     end
-    f.rule:SetShown(not art)
-    f.glow:ClearAllPoints()
-    f.glow:SetPoint("TOPLEFT", edge, -edge)
-    f.glow:SetPoint("TOPRIGHT", -edge, -edge)
-    f.glow:SetHeight(f.libTitleH - edge)
-    f.rule:ClearAllPoints()
-    f.rule:SetPoint("TOPLEFT", edge, -f.libTitleH)
-    f.rule:SetPoint("TOPRIGHT", -edge, -f.libTitleH)
-    f.glow:SetVertexColor(a[1], a[2], a[3], 0.32)
-    f.rule:SetColorTexture(a[1], a[2], a[3], 0.6)
-    f.glow:SetShown(not art)
+    f.welcome:SetPoint("TOPLEFT", f.logo, "RIGHT", 12, -2)
+    return PAD + LOGO + 10 + 1 + GAP + 4
 end
 
 -- Shows the notes for `version` (the newest ones without it); false when there are none.
@@ -184,9 +166,8 @@ function UI:ShowWhatsNew(version)
     else
         f.ok:SetLabel(L["Got It"])
     end
-    ApplyLook(f)
+    local y = ApplyLook(f)
     local textW = W - 2 * PAD - ICON - ICON_GAP
-    local y = UI:UsesGameArt() and ART_TOP or PAD + LOGO + 10 + 1 + GAP + 4
     for i, note in ipairs(notes) do
         local line = f.lines[i]
         if not line then

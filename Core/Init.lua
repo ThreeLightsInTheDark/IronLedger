@@ -12,7 +12,9 @@ local addonName, IL = ...
 _G.IronLedger = IL
 IL.VERSION = C_AddOns.GetAddOnMetadata(addonName, "Version") or "dev"
 
-IL.PROTOCOL = 1
+-- The addon message format's version. Copies on different numbers ignore each other's messages, and the older one
+-- is told to update. 2: 0.1.0-beta2 (readiness reports carry consumable slots; consumables datasets).
+IL.PROTOCOL = 2
 IL.MAX_LEVEL = 60  -- the level cap on WoW: Forever
 
 function IL:Print(msg)

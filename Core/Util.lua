@@ -91,8 +91,17 @@ function Util.ClassColor(classFile)
     return c and c.colorStr or "ffffffff"
 end
 
+-- Whether a roll message's name is this character: exactly the game's name for the player, or exactly the full
+-- two-word name the guild roster has for them. Never a first name alone, which two characters can share.
+local function RollIsMine(name)
+    local entry = IL.Roster:Get(IL.Roster.me)
+    return name == UnitName("player") or (entry ~= nil and name == entry.name)
+end
+
 -- /roll 1-max and call onResult(number) when the game's roll message for it arrives. Must run from a click.
-local rollWaiting
+-- Util.RollHeard() is what the last roll's wait heard (for the roll probe).
+local rollWaiting, rollHeard
+function Util.RollHeard() return rollHeard end
 function Util.Roll(max, onResult)
     -- "%s rolls %d (%d-%d)" -> "^(.+) rolls (%d+) %((%d+)%-(%d+)%)$"
     local pattern = "^" .. (RANDOM_ROLL_RESULT or "%s rolls %d (%d-%d)"):gsub("[%(%)%.%-%+%[%]%^%$%*%?]", "%%%0")
@@ -100,9 +109,15 @@ function Util.Roll(max, onResult)
     if not Util.rollHooked then
         Util.rollHooked = true
         IL:On("CHAT_MSG_SYSTEM", function(text)
-            if not rollWaiting or (issecretvalue and issecretvalue(text)) then return end
+            if not rollWaiting then return end
+            local heard = rollWaiting.heard
+            if issecretvalue(text) then
+                heard[#heard + 1] = "(secret)"
+                return
+            end
+            if #heard < 5 then heard[#heard + 1] = text end
             local name, roll, low, high = text:match(rollWaiting.pattern)
-            if name and name == UnitName("player") and tonumber(low) == 1
+            if name and RollIsMine(name) and tonumber(low) == 1
                 and tonumber(high) == rollWaiting.max then
                 local fn = rollWaiting.fn
                 rollWaiting = nil
@@ -110,7 +125,8 @@ function Util.Roll(max, onResult)
             end
         end)
     end
-    rollWaiting = { pattern = pattern, max = max, fn = onResult }
+    rollHeard = {}
+    rollWaiting = { pattern = pattern, max = max, fn = onResult, heard = rollHeard }
     RandomRoll(1, max)
 end
 

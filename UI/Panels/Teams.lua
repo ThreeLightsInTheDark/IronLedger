@@ -440,7 +440,8 @@ local function BuildMembers(f)
                 return e and e.rankIndex
             end, get = function(r)
                 local e = IL.Roster:Get(r)
-                return e and e.rankName or ""
+                if not e then return L["Not in the Guild"], unpack(UI.colors.bad) end
+                return e.rankName or ""
             end },
             { title = L["Other Characters"], width = 0, get = function(r)
                 local seat, names = IL.Teams:Seat(P.team, r), {}
@@ -451,6 +452,13 @@ local function BuildMembers(f)
             end },
         },
         onClick = MemberMenu,
+        -- Only for a member who has left the guild: says so, and how to take them off the team.
+        tooltip = function(tip, r)
+            if not UI.GoneLine(tip, r) then return false end
+            if IL.Teams:CanManage(P.team, IL.Roster.me) then
+                tip:AddLine(L["Click, then Remove From Team, to take them off the team."], 0.8, 0.8, 0.8, true)
+            end
+        end,
     })
     P.members:SetPoint("TOPLEFT", 240, -57)
     P.members:SetPoint("BOTTOMRIGHT", -4, 32)
@@ -478,6 +486,18 @@ local function BuildMembers(f)
         if not P.team then return false end
         tt:AddLine(L["Seats by Class"])
         UI.ClassCountLines(tt, IL.Teams:Classes(P.team))
+    end)
+    -- The makeup line is cut off when the window is narrow: hovering it shows it in full, a role to a line.
+    local countHover = CreateFrame("Frame", nil, f)
+    countHover:SetAllPoints(P.count)
+    UI:Tooltip(countHover, function(tt)
+        if not P.team then return false end
+        local mains, offs = IL.Teams:Composition(P.team)
+        tt:AddLine(format(L["%d members"], #IL.Teams:Members(P.team)))
+        for _, part in ipairs({ { L["Main Tanks"], "mt" }, { L["Off Tanks"], "ot" }, { L["Healers"], "healer" }, { L["Damage"], "dps" } }) do
+            local off = offs[part[2]] > 0 and "  " .. format(L["(+%d as off-role)"], offs[part[2]]) or ""
+            tt:AddDoubleLine(part[1], mains[part[2]] .. off, 1, 1, 1, 1, 1, 1)
+        end
     end)
 end
 

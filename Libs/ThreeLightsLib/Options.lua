@@ -8,7 +8,8 @@ The host adds its pages in the order they should be listed, before the window fi
   O:AddPage({ key, label, parent = "category key", build = function(page) ... end,
               reset = function() ... end, desc = "one line", visible = function() ... end, mine = true,
               status = function() return text end })
-  O:AddAppearancePages()     the Appearance category: skin, font, accent, scale, font size, opacity, window lock
+  O:AddAppearancePages(theme) the Appearance category: skin, font, accent, scale, font size, opacity, window lock;
+                             theme adds the host's own options to its Theme page
 
 A page with no parent and no cat is a plain top-level page. visible(), when given, hides the entry (and its pages)
 while it returns false. mine marks a page whose reset belongs to "Reset My Options". status(), when given, is a short
@@ -113,15 +114,13 @@ function O.Slider(page, label, min, max, step, get, set, fmt)
 end
 
 function O.Check(page, label, get, set)
-    local cb = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
-    cb:SetSize(24, 24)
+    local cb = UI:CheckBox(page)
     cb:SetPoint("LEFT", page, "TOPLEFT", LABEL_X - 2, RowCenter(page))
     cb:SetScript("OnClick", function(s) set(s:GetChecked() and true or false) end)
     local t = UI:Text(page, 0)
     t:SetPoint("LEFT", cb, "RIGHT", 4, 0)
     t:SetText(label)
     cb.label = t
-    UI:EUIWidget(cb, "check")
     Add(function() cb:SetChecked(get()) end)
     page.y = page.y - ROW_H
     return cb
@@ -330,7 +329,11 @@ StaticPopupDialogs[RELOAD_POPUP] = {
     preferredIndex = 3,
 }
 
-local function OfferSkinReload() StaticPopup_Show(RELOAD_POPUP) end
+-- After the skin changed from `was`: offers a reload where that skin drew what only a reload takes off again.
+local function OfferSkinReload(was)
+    local skin = UI.skins[was]
+    if skin and skin.needsReload and UI.Opt("skin") ~= was then StaticPopup_Show(RELOAD_POPUP) end
+end
 
 local function SkinItems()
     local items = {}
@@ -341,7 +344,7 @@ local function SkinItems()
                 UI.SetOpt("skin", key)
                 UI:ApplySkin()
                 O:Refresh()
-                if was == "ellesmere" and key ~= was and UI.euiApplied then OfferSkinReload() end
+                OfferSkinReload(was)
             end }
         end
     end
@@ -413,13 +416,13 @@ local function BuildTheme(page)
     O.AddRefresher(function()
         local a = UI:GetAccent()
         swatch:SetColorTexture(a[1], a[2], a[3])
-        local eui = UI.EUI() ~= nil
-        fontDD:SetActive(not eui)
-        accentBtn:SetActive(not eui)
-        useSkin:SetActive(not eui and UI.Opt("accent") ~= nil)
+        local locked = UI:ThemeLocked()
+        fontDD:SetActive(not locked)
+        accentBtn:SetActive(not locked)
+        useSkin:SetActive(not locked and UI.Opt("accent") ~= nil)
     end)
     UI:Tooltip(fontDD, function(tip)
-        if not UI.EUI() then return false end
+        if not UI:ThemeLocked() then return false end
         tip:AddLine(L["Set by EllesmereUI while its skin is active."], 1, 1, 1, true)
     end)
 end
@@ -428,7 +431,7 @@ local function ResetTheme()
     local was = UI.Opt("skin")
     for _, key in ipairs({ "skin", "font", "accent" }) do UI.SetOpt(key, nil) end
     UI:ApplySkin()
-    if was == "ellesmere" and UI.euiApplied then OfferSkinReload() end
+    OfferSkinReload(was)
 end
 
 local function BuildSize(page)
@@ -465,10 +468,21 @@ local function ResetSize()
     UI:ApplySkin()
 end
 
-function O:AddAppearancePages()
+-- theme: the addon's own options under the library's on the Theme page: { build = function(page), reset = function(),
+-- desc = the page's line on the Appearance page, replacing the library's }.
+function O:AddAppearancePages(theme)
+    theme = theme or {}
     O:AddPage({ key = "appearance", label = L["Appearance"], cat = true })
-    O:AddPage({ key = "theme", parent = "appearance", label = L["Theme"], build = BuildTheme, reset = ResetTheme,
-        mine = true, desc = L["Skin, font and accent color."] })
+    O:AddPage({ key = "theme", parent = "appearance", label = L["Theme"], mine = true,
+        desc = theme.desc or L["Skin, font and accent color."],
+        build = function(page)
+            BuildTheme(page)
+            if theme.build then theme.build(page) end
+        end,
+        reset = function()
+            ResetTheme()
+            if theme.reset then theme.reset() end
+        end })
     O:AddPage({ key = "size", parent = "appearance", label = L["Size and Window"], build = BuildSize,
         reset = ResetSize, mine = true,
         desc = L["Scale, font size, background opacity, and locking or resetting the window."] })
@@ -591,7 +605,7 @@ function O.AboutPage(page, about)
         for i, link in ipairs(about.links) do
             local box = LinkBox(page, link[2], math.min(LINK_BOX_W, O.PAGE_W - boxX - 8))
             box:SetPoint("LEFT", page, "TOPLEFT", boxX + 6, rows[i])
-            UI:EUIWidget(box, "editbox")
+            UI:SkinInput(box, "editbox")
         end
     end
 
@@ -750,9 +764,8 @@ end
 
 local function BuildNav(p, page)
     local sub = page.parent ~= nil
-    local b = UI:Button(p, page.label, NAV_W - (sub and SUB_INDENT or 0), sub and 22 or 28, function() NavClick(page) end)
-    b.libList = true -- an entry in the list of pages, not an action: the game's list look under its art
-    UI:Reskin(b)
+    -- An entry in the list of pages, not an action.
+    local b = UI:SetLook(UI:Button(p, page.label, NAV_W - (sub and SUB_INDENT or 0), sub and 22 or 28, function() NavClick(page) end), "list")
     b.text:ClearAllPoints()
     b.text:SetPoint("LEFT", page.cat and 26 or 12, 0)
     b.text:SetPoint("RIGHT", -8, 0)
@@ -791,9 +804,7 @@ function O:Init()
     title:SetPoint("TOPLEFT", 14, -9)
     title:SetText(host.optionsTitle)
     title:SetTextColor(unpack(UI.colors.gold))
-    local close = UI:Button(p, "X", 22, 20, function() p:Hide() end)
-    close:SetPoint("TOPRIGHT", -6, -6)
-    UI:WindowChrome(p, title, close)
+    UI:TitleBar(p, title)
 
     local divider = p:CreateTexture(nil, "ARTWORK")
     divider:SetColorTexture(1, 1, 1, 0.12)

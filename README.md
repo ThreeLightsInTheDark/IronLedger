@@ -16,7 +16,11 @@ Guild management for **WoW: Forever**: raid teams, signups and attendance, a loo
 - **Swaps:** bringing a character other than your team seat asks the raid leaders to approve a swap for that raid, even after signups close.
 - **Roster builder:** drag players into Confirmed, Standby or Bench and into raid groups, with live role and class counts. **Invite Roster** forms the raid in one click and **Arrange Raid Groups** moves everyone into their planned groups. A signup reminder can be posted to guild chat.
 - **Attendance:** recorded automatically during scheduled raids, with late arrivals, leaving early, absences marked ahead of time and no-shows. Bench and standby can count as attended.
-- **Readiness, attunements and assignments:** each raider's addon reports its own consumables, enchants, buffs and durability, and its attunements. Boss assignments with role placeholders ({mt}, {healer2}, {leader}...) are filled from the team and posted to the raid.
+- **Consumables profiles:** officers set what raiders should use and bring, as slots such as Flask, Food or Weapon Buff that any one of several items fills. Each raider is matched to a profile by class, role and talent tree, or assigned one by hand. Add Raid Template gives a starting set.
+- **Readiness:** each raider's addon reports its own consumables, enchants and durability, with a score. Raiders see what they still have to use or bring; leaders see a table of the whole raid.
+- **Buff Check:** the raid leader reads everyone's class buffs and consumable buffs out of combat, including members without the addon, and posts what is missing to the raid.
+- **Quick buttons:** small movable bars shown while you're in a group: Ready Check (which runs the Buff Check too), Post Missing, Pull Countdown, Start Loot Council, Invite Roster, your own consumables and the main pages, each with a key binding.
+- **Attunements and assignments:** each character reports its attunements. Boss assignments with role placeholders ({mt}, {healer2}, {leader}...) are filled from the team and posted to the raid.
 
 ### Loot
 - **Loot council:**
@@ -40,7 +44,7 @@ Guild management for **WoW: Forever**: raid teams, signups and attendance, a loo
 ### Economy
 - **Crafting orders:** post an order with who supplies the materials and an optional tip; crafters who know the recipe claim it, mark it crafted and delivered. Crafters can set fees, pause orders or skip recipes.
 - **Professions:** a guild directory of who can craft what and who's online, recorded when crafters open their profession windows.
-- **50/50 raffle:** members mail gold to the guild's 50/50 Runner to buy tickets. Entries are recorded as the gold is collected, a server `/roll` picks the winner against a frozen ticket list, and anyone can check the draw. Refunds, winnings and the guild's share are mailed in one click each.
+- **50/50 raffle:** members mail gold to the guild's 50/50 Runner to buy tickets; opening a mailbox during a round offers to mail the entry in one click. Entries are recorded as the gold is collected, a server `/roll` picks the winner against a frozen ticket list, and anyone can check the draw. Refunds, winnings and the guild's share are mailed in one click each.
 - **Bank ledger:** the guild bank's and bank characters' contents and gold.
 
 ### Guild
@@ -50,9 +54,14 @@ Guild management for **WoW: Forever**: raid teams, signups and attendance, a loo
 - **Activity:** who's inactive, and each member's last raid and signup.
 
 ### Admin
-- **Permissions:** what each guild rank may do, and personal roles: Final Authority and deputy, 50/50 Runner and bank characters.
+- **Permissions:** what each guild rank may do, and personal roles: Addon Admin, Final Authority and deputy, 50/50 Runner and bank characters.
 - **Guild settings:** shared with every member, from signup deadlines to loot council rules.
 - **Export:** roster, signups, attendance, loot, 50/50 and bank as CSV or JSON for spreadsheets or Discord.
+
+### Everywhere
+- **Skins:** Forever (the game's own art, the default), Iron Ledger, Modern Dark, Blackout, Classic and Minimal, plus EllesmereUI when it's installed.
+- **Version notice:** you're told when a guild or group member is running a newer version.
+- **What's New:** a window after each update with the main changes.
 
 ## Getting started
 
@@ -70,6 +79,8 @@ The [Getting Started](https://github.com/ThreeLightsInTheDark/IronLedger/wiki/Ge
 | `/il` | Opens the window |
 | `/il options` | Opens the options |
 | `/il council` | Opens the loot council window |
+| `/il bind` | Binds keys to the quick buttons: hover one and press a key |
+| `/il whatsnew` | Shows what's new in this version |
 | `/il lctest` | A practice loot council session by yourself |
 | `/il sandbox <character>` | A private practice copy of the guild, with that guild member acting as Guild Master. `/il sandbox rank <rank>` tries another rank's view, and `/il sandbox off` then `/reload` returns to the real guild. |
 | `/il selftest` | Checks that your addon can reach other members' |

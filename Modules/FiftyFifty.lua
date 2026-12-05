@@ -1,6 +1,8 @@
 --[[
 The 50/50 raffle (spec 3.9). Members mail gold to the 50/50 Runner (a role, not a name in code). At the mailbox the
 Runner presses Collect: each mail with gold is recorded the moment its gold is taken, so nothing is counted twice.
+A member who opens a mailbox while a round is open is offered the entry (UI/Panels/FiftyFifty.lua) and mails the fee
+with one click.
 
 A round: open -> closed (entries frozen, checksum posted) -> drawn (a server /roll picks the ticket) -> paid.
 Tickets per main = floor(gold sent this round / fee), capped; remainders, gold over the cap and gold from
@@ -172,6 +174,34 @@ function Fifty:Tickets(round)
     return { total = total, byMain = byMain, list = list, refunds = refunds }
 end
 
+-- Why each sender on the refund list is owed gold, as text for the list and the refund mail: { [sender] = text }.
+-- Worked out from the round's entries, so it is the same before and after the ticket list is frozen.
+function Fifty:RefundReasons(round)
+    local fee, max = round.d.fee, round.d.max
+    local paid, names, why = {}, {}, {}
+    local function Add(sender, text)
+        why[sender] = why[sender] and (why[sender] .. "; " .. text) or text
+    end
+    for _, e in ipairs(Fifty:Entries(round)) do
+        if e.d.guid and IL.Roster:Get(e.d.guid) then
+            local main = IL.Roster:Main(e.d.guid)
+            paid[main] = (paid[main] or 0) + e.d.money
+            names[main] = e.d.sender
+        elseif not why[e.d.sender] then
+            Add(e.d.sender, L["the sender is not in the guild's roster"])
+        end
+    end
+    for main, copper in pairs(paid) do
+        if math.floor(copper / fee) > max then
+            Add(names[main], format(L["one person can buy at most %d ticket(s) a round"], max))
+        end
+        if copper % fee > 0 then
+            Add(names[main], format(L["tickets are %s each and the rest did not make a whole ticket"], IL.Util.Money(fee)))
+        end
+    end
+    return why
+end
+
 function Fifty:Refunded(round, sender)
     local rec = IL.Sync:Get("fiftyRefunds", round.id .. ":" .. sender)
     return rec and rec.d.paidAt
@@ -290,14 +320,72 @@ function Fifty:Draw(round)
     return true
 end
 
--- Sending gold by mail, from a click at the mailbox's send tab. onSent runs when the server confirms.
+-- Sending gold by mail, from a click while a mailbox is open (any tab of it). onSent runs when the server confirms.
 local sending
-function Fifty:SendGold(name, copper, subject, onSent)
-    if sending then return false end
+local atMailbox = false
+function Fifty:SendGold(name, copper, subject, onSent, body)
+    if sending or not atMailbox then return false end
     sending = onSent
     SetSendMailMoney(copper)
-    SendMail(name, subject, L["Sent by Iron Ledger"])
+    SendMail(name, subject, (body and body .. "\n\n" or "") .. L["Sent by Iron Ledger"])
     return true
+end
+
+---------------------------------------------------------------------------
+-- Entering by mail. A member at a mailbox buys tickets with one click: the fee is mailed to a 50/50 Runner. What
+-- this account has mailed for the round is kept locally (never synced), because the entry only shows in the round
+-- once the Runner has collected it.
+---------------------------------------------------------------------------
+local function Mine(round)
+    local s = IL.DB:State("FiftyFifty")
+    if s.round ~= round.id then s.round, s.sent, s.skip = round.id, 0, nil end
+    return s
+end
+
+function Fifty:AtMailbox() return atMailbox end
+
+-- The Runner entry gold is mailed to: the first one that isn't this character.
+function Fifty:Runner()
+    for _, guid in ipairs(IL.Perm:Holders("fiftyRunner")) do
+        if guid ~= IL.Roster.me and IL.Roster:Get(guid) then return guid end
+    end
+end
+
+-- What this player can still buy in the open round, or nil when there is nothing to enter: { round, runner, fee,
+-- bought (tickets already mailed or recorded), left (up to the cap), can (left, and what the gold carried pays
+-- for), pending (mailed but not collected yet), skip (asked not to be prompted again this round) }.
+function Fifty:Entry()
+    local round, runner = Fifty:Current(), Fifty:Runner()
+    if not round or not runner or GetServerTime() >= round.d.closes then return nil end
+    local mine = Mine(round)
+    local fee = round.d.fee
+    local recorded = Fifty:Tickets(round).byMain[IL.Roster:Main(IL.Roster.me)] or 0
+    local mailed = math.floor(mine.sent / fee)
+    local bought = math.max(recorded, mailed)
+    local left = math.max(0, round.d.max - bought)
+    local afford = math.max(0, math.floor((GetMoney() - GetSendMailPrice()) / fee))
+    return { round = round, runner = runner, fee = fee, bought = bought, left = left, can = math.min(left, afford),
+        pending = math.max(0, mailed - recorded), skip = mine.skip == true }
+end
+
+-- From a click at a mailbox: mails the fee for n tickets to the Runner.
+function Fifty:Enter(n)
+    local e = atMailbox and Fifty:Entry()
+    if not e or type(n) ~= "number" or n < 1 or n > e.can or n ~= math.floor(n) then return false end
+    local round, copper = e.round, n * e.fee
+    return Fifty:SendGold(IL.Roster:Get(e.runner).name, copper, L["50/50 entry"], function()
+        local mine = Mine(round)
+        mine.sent = mine.sent + copper
+        IL:Print(format(L["50/50: mailed %s to %s for %d ticket(s). They count once the Runner collects the mail."],
+            IL.Util.Money(copper), IL.Roster:Name(e.runner), n))
+        IL:Changed("fifty")
+    end)
+end
+
+-- Stops the mailbox prompt for the rest of this round.
+function Fifty:SkipRound()
+    local round = Fifty:Current()
+    if round then Mine(round).skip = true end
 end
 
 function Fifty:PayWinner(round)
@@ -320,20 +408,32 @@ function Fifty:PayGuildShare(round)
 end
 
 function Fifty:Refund(round, sender, amount)
+    local why = Fifty:RefundReasons(round)[sender]
     return Fifty:SendGold(sender, amount, L["50/50 refund"], function()
         IL.Sync:Put("fiftyRefunds", round.id .. ":" .. sender, { amount = amount, paidAt = GetServerTime() })
-    end)
+    end, why and format(L["Your 50/50 refund of %s: %s."], IL.Util.Money(amount), why))
 end
 
 function Fifty:OnGuildReady()
     IL:On("MAIL_INBOX_UPDATE", OnInbox)
-    IL:On("MAIL_CLOSED", function() job = nil end)
+    IL:On("MAIL_CLOSED", function()
+        job = nil
+        atMailbox = false
+        IL:Fire("FIFTY_MAILBOX", false)
+    end)
+    IL:On("MAIL_SHOW", function()
+        atMailbox = true
+        IL:Fire("FIFTY_MAILBOX", true)
+    end)
     IL:On("MAIL_SEND_SUCCESS", function()
         local fn = sending
         sending = nil
         if fn then fn() end
     end)
-    IL:On("MAIL_FAILED", function() sending = nil end)
+    IL:On("MAIL_FAILED", function()
+        sending = nil
+        IL:Changed("fifty")
+    end)
     -- Probe 4: taking mail money and sending gold.
     IL.Debug:RegisterProbe("mail", L["At a mailbox with a gold mail in the inbox, run this."], function(done)
         local i, sender, money, daysLeft = NextMoneyMail()
@@ -359,7 +459,12 @@ function Fifty:OnGuildReady()
     -- Probe 6: reading /roll results.
     IL.Debug:RegisterProbe("roll", L["Rolls 1-100 and checks the addon reads the result."], function(done)
         local got = false
-        IL.Util.Roll(100, function(n) got = true; done(true, format(L["read roll %d"], n), { roll = n }) end)
-        C_Timer.After(5, function() if not got then done(false, L["roll not read"], {}) end end)
+        local function Details(roll)
+            local entry = IL.Roster:Get(IL.Roster.me)
+            return { roll = roll, heard = IL.Util.RollHeard(), unitName = UnitName("player"),
+                rosterName = entry and entry.name, format = RANDOM_ROLL_RESULT }
+        end
+        IL.Util.Roll(100, function(n) got = true; done(true, format(L["read roll %d"], n), Details(n)) end)
+        C_Timer.After(5, function() if not got then done(false, L["roll not read"], Details()) end end)
     end)
 end

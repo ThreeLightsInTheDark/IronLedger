@@ -9,6 +9,15 @@ local UI = IL.UI
 
 -- [version] = { { icon (in Interface\Icons), heading, text }, ... }. A version without an entry shows nothing.
 local NOTES = {
+    ["0.1.0-beta2"] = {
+        { "INV_Misc_Food_15", L["Consumables Profiles"], L["Officers set what each class, role or talent tree should use and bring, as slots such as Flask, Food or Weapon Buff. Readiness shows your own profile, what you have and what is still missing, and reminds you at login on a raid day."] },
+        { "Spell_Holy_WordFortitude", L["Buff Check"], L["Raid leaders read the whole group's class buffs and consumable buffs out of combat, see who is missing what in a table, and post it to the raid in one click."] },
+        { "Spell_Nature_TimeStop", L["Quick Buttons"], L["Small movable bars for raid night: Ready Check with a Buff Check, Post Missing, Pull Countdown, Start Loot Council and the main pages, each with a key binding. They show while you are in a group (Options, Quick Buttons)."] },
+        { "INV_Misc_Coin_17", L["50/50 at the Mailbox"], L["Open a mailbox during a round, pick your tickets and click Mail Entry. Refund mails now say why the gold came back."] },
+        { "INV_Misc_Bag_10", L["Loot Council Compare"], L["Hovering what a candidate has equipped shows the drop beside it, and both of their rings or trinkets."] },
+        { "INV_Misc_Book_11", L["A New Look"], L["The Forever skin draws the windows with the game's own art and is now the default. The others are under Options, Appearance, Theme."] },
+        { "INV_Misc_Note_03", L["Update Together"], L["This version doesn't share data with 0.1.0-beta1, so ask your guild to update. From now on you are told when a guild or group member has a newer version."] },
+    },
     ["0.1.0-beta1"] = {
         { "INV_Misc_Book_11", L["Your Guild's Ledger"], L["Raids, loot and guild business in one window, shared between members' addons with no server. The Guild Master sets it up, ranks decide who can do what, and everyone picks their own roles."] },
         { "INV_Misc_PocketWatch_01", L["Raid Nights, Organized"], L["Raid teams with their council seats and substitutes, a schedule with signups, a roster builder and invites, reminders, attendance, attunements, readiness and boss assignments."] },

@@ -1,8 +1,8 @@
 --[[
 Synced records and the protocol that keeps every member's copy the same.
 
-A record: { id, ds, own, rev, ts, del, d } plus the local-only flag ver (verified). rev is a Lamport counter; the
-newer record wins by rev, then ts, then own.
+A record: { id, ds, own, rev, ts, del, d } plus the local-only flags ver (verified) and q (provisional, below). rev
+is a Lamport counter; the newer record wins by rev, then ts, then own.
 
 Dataset classes decide who may write (docs/BUILD-PLAN.md section 3.5):
   member  - the owner (or another character of the same main). From anyone else the record is kept but unverified.
@@ -10,6 +10,13 @@ Dataset classes decide who may write (docs/BUILD-PLAN.md section 3.5):
   high    - holders of the capability. From anyone else the record is dropped.
 An unverified record never replaces a verified one, and becomes verified when an allowed writer vouches for it:
 the owner's own-records digest (member) or a capability holder's dataset digest (officer).
+
+The setup datasets (config, perms, addonAdmins) are what every permission check rests on, and a client that has
+never been set up can only recognize one sender on its own: the Guild Master, by roster rank. So that a newcomer
+isn't idle until the Guild Master is online, it also takes a setup record that three online guild members list with
+the same revision and checksum in their indexes. Such a record, and any setup record taken from someone other than
+the Guild Master before the Guild Master has confirmed the config, is provisional (q). The Guild Master's copy
+replaces a provisional record whatever its revision, and the Guild Master's matching digest or record confirms it.
 
 Protocol:
   HELLO  (GUILD)   on load: version, dataset digests and own-records digests.
@@ -32,6 +39,10 @@ local ownCache = {} -- ds -> guid -> sum of that owner's records
 local pending = {} -- ds -> true while an exchange for it is in progress
 local TOMBSTONE_DAYS = 60
 local BATCH = 20
+local QUORUM = 3 -- members who must agree on a setup record before a new client takes it without the Guild Master
+local ROOT = { config = true, perms = true, addonAdmins = true } -- the setup datasets
+local votes = {} -- ds -> id -> "rev:checksum" -> { [sender guid] = true }, from the indexes members sent
+local asked = {} -- ds -> sender guid -> GetTime() of the last index request made to collect a vote
 
 ---------------------------------------------------------------------------
 -- Datasets
@@ -151,6 +162,81 @@ local function Expired(def, rec, now)
 end
 
 ---------------------------------------------------------------------------
+-- Setup without the Guild Master
+---------------------------------------------------------------------------
+local function FromGM(guid)
+    return IL.Roster:RankIndex(guid) == 0
+end
+
+-- True until the Guild Master has confirmed this client's copy of the config.
+local function Bootstrapping()
+    local t = IL.guild.data.config
+    local rec = t and t.guild
+    return not (rec and rec.ver and not rec.q)
+end
+Sync.Bootstrapping = Bootstrapping
+
+-- Notes what a member's index lists. Each member has one vote per record: a new index replaces their earlier one.
+local function RecordVotes(ds, sender, idx)
+    local byId = votes[ds]
+    if not byId then
+        byId = {}
+        votes[ds] = byId
+    end
+    for _, keys in pairs(byId) do
+        for _, who in pairs(keys) do who[sender] = nil end
+    end
+    for id, info in pairs(idx) do
+        if type(id) == "string" and type(info) == "table" and type(info[1]) == "number" and type(info[2]) == "number" then
+            local keys = byId[id]
+            if not keys then
+                keys = {}
+                byId[id] = keys
+            end
+            local key = info[1] .. ":" .. info[2]
+            keys[key] = keys[key] or {}
+            keys[key][sender] = true
+        end
+    end
+end
+
+-- Whether enough members who are online now list exactly this version of a record.
+local function Quorum(ds, id, rev, sum)
+    local who = votes[ds] and votes[ds][id] and votes[ds][id][rev .. ":" .. sum]
+    if not who then return false end
+    local n = 0
+    for guid in pairs(who) do
+        if guid ~= IL.Roster.me and IL.Roster:IsOnline(guid) then n = n + 1 end
+    end
+    return n >= QUORUM
+end
+
+-- Asks a member for a setup dataset's index, to count as their vote. At most once a minute per member.
+local function AskVote(ds, guid)
+    local t = asked[ds]
+    if not t then
+        t = {}
+        asked[ds] = t
+    end
+    local now = GetTime()
+    if t[guid] and now - t[guid] < 60 then return end
+    t[guid] = now
+    C_Timer.After(1 + math.random() * 3, function() IL.Comm:Whisper(guid, "INDEX?", { s = ds }, "BULK") end)
+end
+
+-- The Guild Master holds the same data: nothing in the dataset is provisional any more.
+local function Confirm(ds)
+    local changed = false
+    for _, rec in pairs(Store(ds)) do
+        if rec.q then rec.q, changed = nil, true end
+    end
+    if changed then
+        IL:Log("sync", "the Guild Master confirmed %s", ds)
+        IL:Changed(ds)
+    end
+end
+
+---------------------------------------------------------------------------
 -- Writing
 ---------------------------------------------------------------------------
 local function Wire(rec)
@@ -235,22 +321,40 @@ local function Accept(w, sender)
     if not CanSee(def, IL.Roster.me) then return false end
     local old = Store(rec.ds)[rec.id]
     local allowed = CanWrite(def, sender, rec, old)
+    local gm = FromGM(sender)
+    -- A setup record from anyone but the Guild Master stays provisional until the Guild Master confirms the config.
+    local provisional = ROOT[rec.ds] and not gm and Bootstrapping()
+    if not allowed and provisional and Quorum(rec.ds, rec.id, rec.rev, Checksum(rec)) then
+        allowed = true
+        IL:Log("sync", "took %s/%s because %d members agree on it", rec.ds, rec.id, QUORUM)
+    end
     if not allowed and (def.class == "high" or rec.ds == "config") then return false end
     if rec.rev > IL.guild.clock then IL.guild.clock = rec.rev end
     if old and not Newer(rec, old) then
-        if allowed and not old.ver and old.rev == rec.rev and Checksum(old) == Checksum(rec) then
-            old.ver = true
-            IL:Changed(rec.ds)
+        if not (gm and old.q and ROOT[rec.ds]) then
+            if allowed and not old.ver and old.rev == rec.rev and Checksum(old) == Checksum(rec) then
+                old.ver = true
+                IL:Changed(rec.ds)
+            end
+            return false
         end
-        return false
+        if old.rev == rec.rev and Checksum(old) == Checksum(rec) then
+            old.q = nil
+            IL:Changed(rec.ds)
+            return false
+        end
+        -- Otherwise the Guild Master's copy replaces the provisional one, whatever its revision.
+        IL:Log("sync", "the Guild Master's %s/%s replaced a provisional copy", rec.ds, rec.id)
     end
     if old and old.ver and not allowed then return false end
     if rec.own == IL.Roster.me and sender ~= IL.Roster.me and not allowed then Tamper(rec, sender) end
     rec.ver = allowed
+    rec.q = provisional or nil
     Save(rec)
     return true
 end
 Sync._Accept = Accept
+Sync._Invalidate = Invalidate
 
 ---------------------------------------------------------------------------
 -- Digests
@@ -333,6 +437,30 @@ end
 
 Sync.lastDigest = {} -- guid -> ds -> {sum, n}
 
+-- Acts on one dataset digest from sender: vouch when it matches, start an exchange when it doesn't.
+local function Compare(ds, theirs, sender)
+    local def = defs[ds]
+    if not def or type(theirs) ~= "table" then return end
+    local mine = Digest(ds)
+    if theirs[1] == mine[1] and theirs[2] == mine[2] then
+        if ROOT[ds] and FromGM(sender) then Confirm(ds) end
+        -- A capability holder with the same data vouches for every officer record.
+        if def.class == "officer" and IL.Perm:Has(sender, def.capability) then
+            local changed = false
+            for _, rec in pairs(Store(ds)) do
+                if not rec.ver then rec.ver, changed = true, true end
+            end
+            if changed then IL:Changed(ds) end
+        end
+    elseif IL:IsSetUp() or ds == "config" or ds == "perms" then
+        if UsefulSource(def, sender) then
+            StartExchange(ds, sender)
+        elseif ROOT[ds] and Bootstrapping() then
+            AskVote(ds, sender)
+        end
+    end
+end
+
 local function OnDigest(p, sender)
     if type(p.dig) ~= "table" then return end
     -- Public and restricted digests arrive separately, so merge rather than replace.
@@ -361,24 +489,7 @@ local function OnDigest(p, sender)
             end
         end
     end
-    for ds, theirs in pairs(p.dig) do
-        local def = defs[ds]
-        if def and type(theirs) == "table" then
-            local mine = Digest(ds)
-            if theirs[1] == mine[1] and theirs[2] == mine[2] then
-                -- A capability holder with the same data vouches for every officer record.
-                if def.class == "officer" and IL.Perm:Has(sender, def.capability) then
-                    local changed = false
-                    for _, rec in pairs(Store(ds)) do
-                        if not rec.ver then rec.ver, changed = true, true end
-                    end
-                    if changed then IL:Changed(ds) end
-                end
-            elseif UsefulSource(def, sender) and (IL:IsSetUp() or ds == "config" or ds == "perms") then
-                StartExchange(ds, sender)
-            end
-        end
-    end
+    for ds, theirs in pairs(p.dig) do Compare(ds, theirs, sender) end
 end
 
 ---------------------------------------------------------------------------
@@ -416,19 +527,50 @@ local function OnIndex(p, sender)
     local def = defs[p.s]
     if not def or type(p.idx) ~= "table" then return end
     local t, need, give = Store(p.s), {}, {}
+    local gm = FromGM(sender)
+    if ROOT[p.s] and not gm and Bootstrapping() and not UsefulSource(def, sender) then
+        -- A member this client can't check yet: their index is a vote. Ask only for what enough members agree on.
+        RecordVotes(p.s, sender, p.idx)
+        for id, info in pairs(p.idx) do
+            if type(id) == "string" and type(info) == "table" and type(info[1]) == "number" and type(info[2]) == "number" then
+                local rec = t[id]
+                if (not rec or info[1] > rec.rev or (info[1] == rec.rev and info[2] ~= Checksum(rec)))
+                    and Quorum(p.s, id, info[1], info[2]) then
+                    need[#need + 1] = id
+                end
+            end
+        end
+        if need[1] then IL.Comm:Whisper(sender, "NEED", { s = p.s, ids = need }, "BULK") end
+        return
+    end
+    -- Provisional setup records give way to the Guild Master's copy: differing ones are asked for whatever their
+    -- revision, and ones the Guild Master doesn't have are dropped.
+    local defer = gm and ROOT[p.s]
     for id, info in pairs(p.idx) do
         local rec = t[id]
         if type(info) == "table" then
-            if not rec or info[1] > rec.rev or (info[1] == rec.rev and info[2] ~= Checksum(rec)) then
+            local differs = rec and (info[1] ~= rec.rev or info[2] ~= Checksum(rec))
+            if not rec or info[1] > rec.rev or (info[1] == rec.rev and differs) or (defer and rec.q and differs) then
                 need[#need + 1] = id
             end
-            if rec and (rec.rev > info[1] or (info[1] == rec.rev and info[2] ~= Checksum(rec))) then
+            if rec and not (defer and rec.q) and (rec.rev > info[1] or (info[1] == rec.rev and differs)) then
                 give[#give + 1] = id
             end
         end
     end
-    for id in pairs(t) do
-        if p.idx[id] == nil then give[#give + 1] = id end
+    local dropped = false
+    for id, rec in pairs(t) do
+        if p.idx[id] == nil then
+            if defer and rec.q then
+                t[id], dropped = nil, true
+            else
+                give[#give + 1] = id
+            end
+        end
+    end
+    if dropped then
+        Invalidate(p.s)
+        IL:Changed(p.s)
     end
     if need[1] then IL.Comm:Whisper(sender, "NEED", { s = p.s, ids = need }, "BULK") end
     if give[1] then SendRecords(sender, p.s, give) end
@@ -492,11 +634,11 @@ function Sync:OnInit()
             local mine = defs[ds] and Digest(ds)
             if mine and type(theirs) == "table" and (theirs[1] ~= mine[1] or theirs[2] ~= mine[2]) then differs = true end
         end
-        -- Config and perms come only from admins (UsefulSource), so an admin always answers a newcomer whose copy
-        -- of them differs: otherwise the dice could leave them waiting for the next periodic digest.
+        -- Config, perms and the Addon Admin list come only from admins (UsefulSource), so an admin always answers a
+        -- newcomer whose copy of them differs: otherwise the dice could leave them waiting for the next periodic digest.
         local needsAdmin = false
         if IL.Perm:Me("admin.config") then
-            for _, ds in ipairs({ "config", "perms" }) do
+            for _, ds in ipairs({ "config", "perms", "addonAdmins" }) do
                 local theirs, mine = type(p.dig) == "table" and p.dig[ds], Digest(ds)
                 if type(theirs) ~= "table" or theirs[1] ~= mine[1] or theirs[2] ~= mine[2] then needsAdmin = true end
             end
@@ -537,7 +679,11 @@ function Sync:OnInit()
         end)
     end)
     -- When the guild becomes set up, everything else can now be synced.
-    IL:Listen("GUILD_READY", function() Sync:SendDigest() end)
+    IL:Listen("GUILD_READY", function()
+        Sync:SendDigest()
+        -- The Addon Admin list is only compared once set up, so look again at the digests already heard.
+        for sender, last in pairs(Sync.lastDigest) do Compare("addonAdmins", last.addonAdmins, sender) end
+    end)
 end
 
 -- The Guild Master turns the addon on for the guild.

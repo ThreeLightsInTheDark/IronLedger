@@ -374,7 +374,7 @@ local function LayoutBox(b)
     local w, h = b:GetSize()
     if w < 40 or h < 40 then return end
     local cols = b.cols
-    local cw = (w - 4 - UI.BAR_GUTTER - (cols - 1) * 4) / cols
+    local cw = (w - 4 - UI:BarGutter() - (cols - 1) * 4) / cols
     -- Lines: a heading, or up to `cols` cards.
     local lines, line = {}, nil
     for _, it in ipairs(b.items or {}) do
@@ -579,8 +579,7 @@ end
 function B.refresh(e)
     B.rosterTab:SetShown(B.tab == "roster")
     B.groupsTab:SetShown(B.tab == "groups")
-    B.tabRoster:SetSelected(B.tab == "roster")
-    B.tabGroups:SetSelected(B.tab == "groups")
+    B.tabs:Select(B.tab)
     local rows = e and Sch:Roster(e.id) or {}
 
     -- Roster tab
@@ -763,16 +762,13 @@ local function BuildDetail(f)
     P.swapState:SetWordWrap(false)
 
     -- Tabs and the roster counts.
-    B.tabRoster = UI:Button(f, L["Roster"], 90, 22, function() B.tab = "roster"; P.refresh() end)
-    B.tabRoster:SetPoint("TOPLEFT", 4, -122)
-    B.tabGroups = UI:Button(f, L["Groups"], 90, 22, function() B.tab = "groups"; P.refresh() end)
-    B.tabGroups:SetPoint("LEFT", B.tabRoster, "RIGHT", 4, 0)
-    -- They switch what the board lists: the game's tab art under the Forever skin.
-    B.tabRoster.libTab, B.tabGroups.libTab = true, true
-    UI:Reskin(B.tabRoster)
-    UI:Reskin(B.tabGroups)
+    B.tabs = UI:Tabs(f, { { "roster", L["Roster"] }, { "groups", L["Groups"] } }, 90, 22, 4, function(key)
+        B.tab = key
+        P.refresh()
+    end)
+    B.tabs.first:SetPoint("TOPLEFT", 4, -122)
     P.counts = UI:Text(f, "small")
-    P.counts:SetPoint("LEFT", B.tabGroups, "RIGHT", 12, 0)
+    P.counts:SetPoint("LEFT", B.tabs.last, "RIGHT", 12, 0)
     P.counts:SetPoint("RIGHT", -4, 0)
     P.counts:SetWordWrap(false)
     local hover = CreateFrame("Frame", nil, f)

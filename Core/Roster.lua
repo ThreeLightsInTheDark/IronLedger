@@ -29,10 +29,15 @@ function Roster:Scan()
     wipe(byGuid)
     wipe(byName)
     wipe(byLower)
+    -- Names this client has seen in the roster, kept so a member who leaves the guild still has a name where they
+    -- are listed (a team, a loot record). Local, never synced.
+    local seen = IL.guild and IL.DB:State("Roster")
+    if seen then seen.names = seen.names or {} end
     for i = 1, count do
         local name, rankName, rankIndex, level, _, zone, note, officerNote, online, _, class, _, _, _, _, _, guid =
             GetGuildRosterInfo(i)
         if name and guid then
+            if seen then seen.names[guid] = name end
             Index({
                 guid = guid, name = name, index = i,
                 rankIndex = rankIndex, rankName = rankName, level = level, class = class, zone = zone,
@@ -101,12 +106,24 @@ function Roster:ByName(name)
     return byName[name]
 end
 
--- A guild member from a name someone typed. Names have no spaces, so only the first word counts, without any
--- surrounding <> or quotes ("<Feninr Shadowsong>" finds Feninr), and case is ignored.
+-- A guild member from a name someone typed. Forever names are a first name and a surname with a space between
+-- ("Feninr Shadowsong"). Case is ignored, and so are surrounding <> or quotes. The full name wins; a first name alone
+-- finds the member when only one member has it.
 function Roster:FindTyped(text)
-    local name = strtrim(text or ""):gsub("^[<\"']+", ""):match("^[^%s<>\"']+")
-    if not name then return nil end
-    return byName[name] or byLower[strlower(name)]
+    local name = strtrim(text or ""):gsub("^[<\"']+", ""):gsub("[>\"']+$", "")
+    name = strtrim(name)
+    if name == "" then return nil end
+    local lower = strlower(name)
+    local entry = byName[name] or byLower[lower]
+    if entry then return entry end
+    local found
+    for full, e in pairs(byLower) do
+        if full:match("^%S+") == lower then
+            if found then return nil end
+            found = e
+        end
+    end
+    return found
 end
 
 -- Guild members whose name matches typed text, for suggestions: names that start with it first, then names that
@@ -154,7 +171,9 @@ function Roster:Name(guid)
     local e = byGuid[guid]
     if e then return e.name end
     local char = IL.db.account.chars[guid]
-    return char and char.name or L["Unknown"]
+    if char and char.name then return char.name end
+    local seen = IL.guild and IL.guild.state.Roster
+    return seen and seen.names and seen.names[guid] or L["Unknown"]
 end
 
 function Roster:Colored(guid)

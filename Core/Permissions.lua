@@ -1,4 +1,5 @@
--- Capabilities by guild rank, and personal roles. The Guild Master (rank index 0) always has every capability.
+-- Capabilities by guild rank, and personal roles. The Guild Master (rank index 0) always has every capability, and so
+-- does a character holding the Addon Admin role.
 -- The grid is keyed by rank name, so moving, adding or deleting ranks in game keeps each rank's permissions; renaming
 -- a rank leaves its old entry behind (the Permissions panel lists those) and the new name starts with none.
 -- Checks on received data always use this client's own roster, so a demotion applies as soon as the roster updates.
@@ -17,6 +18,7 @@ Perm.CAPABILITIES = {
     { "lc.configure", L["Assign Council Seats and Roles"] },
     { "loot.edit", L["Edit Loot Records, Answer Appeals"] },
     { "attendance.record", L["Record Attendance"] },
+    { "consumables.edit", L["Configure Consumables"] },
     { "fifty.admin", L["Run the 50/50"] },
     { "craft.moderate", L["Moderate Crafting Orders"] },
     { "bank.edit", L["Update the Bank Ledger"] },
@@ -26,6 +28,7 @@ Perm.CAPABILITIES = {
 
 -- Personal roles granted on top of rank. "seat" and "substitute" are per raid team.
 Perm.ROLES = {
+    { "addonAdmin", L["Addon Admin"] },
     { "finalAuthority", L["Final Authority"] },
     { "deputy", L["Deputy Final Authority"] },
     { "fiftyRunner", L["50/50 Runner"] },
@@ -41,6 +44,12 @@ function Perm:OnInit()
         end,
     })
     -- One record per player GUID: d.roles[role] = true, d.seats[teamId] = "officer" | "rep", d.subs[teamId] = true.
+    -- Addon Admins, one record per character GUID with nothing in it: the record existing is the grant. Kept apart
+    -- from "roles" because those are written with lc.configure, and this grant needs admin.config.
+    IL.Sync:RegisterDataset("addonAdmins", {
+        class = "high", capability = "admin.config",
+        validate = function(rec) return rec.id:find("^Player%-") ~= nil end,
+    })
     IL.Sync:RegisterDataset("roles", {
         class = "high", capability = "lc.configure",
         validate = function(rec)
@@ -60,9 +69,16 @@ local function Rank(guid)
     return IL.Roster:RankName(guid), index == 0
 end
 
+-- An Addon Admin has every capability the Guild Master has, whatever the character's rank. The role is per
+-- character and does not follow alt links.
+function Perm:IsAddonAdmin(guid)
+    local rec = IL.Sync:Get("addonAdmins", guid)
+    return rec ~= nil and rec.ver == true and IL.Roster:Get(guid) ~= nil
+end
+
 function Perm:Has(guid, capability)
     local rank, gm = Rank(guid)
-    if gm then return true end
+    if gm or Perm:IsAddonAdmin(guid) then return true end
     local d = RankRecord()
     return rank ~= nil and d ~= nil and d.caps[rank] ~= nil and d.caps[rank][capability] == true
 end
@@ -74,7 +90,7 @@ end
 -- An officer for the addon's purposes: the Guild Master, or a rank with at least one capability.
 function Perm:IsOfficer(guid)
     local rank, gm = Rank(guid)
-    if gm then return true end
+    if gm or Perm:IsAddonAdmin(guid) then return true end
     local d = RankRecord()
     return rank ~= nil and d ~= nil and d.caps[rank] ~= nil and next(d.caps[rank]) ~= nil
 end
@@ -100,6 +116,7 @@ end
 Perm.Roles = Roles
 
 function Perm:HasRole(guid, role, teamId)
+    if role == "addonAdmin" then return Perm:IsAddonAdmin(guid) end
     local d = Roles(guid)
     if not d or not IL.Roster:Get(guid) then return false end
     if role == "seat" then return d.seats[teamId] ~= nil end
@@ -110,7 +127,7 @@ end
 -- Every guild member holding a role, as a list of GUIDs.
 function Perm:Holders(role, teamId)
     local out = {}
-    IL.Sync:Each("roles", function(rec)
+    IL.Sync:Each(role == "addonAdmin" and "addonAdmins" or "roles", function(rec)
         if Perm:HasRole(rec.id, role, teamId) then out[#out + 1] = rec.id end
     end)
     table.sort(out)
@@ -126,8 +143,17 @@ function Perm:Online(capability)
     return out
 end
 
--- A role grant or removal for one player. Needs lc.configure.
+-- Whether this character may give and remove a role: admin.config for Addon Admin, lc.configure for the others.
+function Perm:CanGrant(role)
+    return Perm:Me(role == "addonAdmin" and "admin.config" or "lc.configure")
+end
+
+-- A role grant or removal for one player. Needs lc.configure, or admin.config for Addon Admin.
 function Perm:SetRole(guid, role, teamId, value)
+    if role == "addonAdmin" then
+        if value then return IL.Sync:Put("addonAdmins", guid, {}) end
+        return IL.Sync:Delete("addonAdmins", guid)
+    end
     local d = IL.Util.Copy(Roles(guid) or { roles = {}, seats = {}, subs = {} })
     if role == "seat" then
         d.seats[teamId] = value or nil

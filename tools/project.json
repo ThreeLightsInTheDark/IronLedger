@@ -15,6 +15,10 @@
             },
             {
                 "minQuality": 3
+            },
+            {
+                "idFile": "tools/consumable_ids.txt",
+                "note": "every consumable, for the consumables builder (tools/gen_consumables.py writes the file)"
             }
         ]
     }

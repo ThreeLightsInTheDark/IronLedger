@@ -179,7 +179,10 @@ local function BuildReader(f)
     B.readBy:SetTextColor(unpack(UI.colors.dim))
     local scroll = CreateFrame("ScrollFrame", "IronLedgerBoardReader", pane, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 10, -48)
-    scroll:SetPoint("BOTTOMRIGHT", -(UI.BAR_GUTTER + 4), 8)
+    -- The text stops short of the bar's column, which is wider under the game's art (UI:BarGutter).
+    local function Gutter() scroll:SetPoint("BOTTOMRIGHT", -(UI:BarGutter() + 4), 8) end
+    Gutter()
+    UI:OnSkinChanged(Gutter)
     local body = CreateFrame("Frame", nil, scroll)
     body:SetSize(LEFT_W - 40, 10)
     scroll:SetScrollChild(body)

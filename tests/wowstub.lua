@@ -277,6 +277,17 @@ function Client:MakeEnv()
         function ticker:IsCancelled() return self.cancelled end
         return ticker
     end
+    -- The client behind a raidN or partyN unit.
+    local function UnitClient(unit)
+        local r = unit:match("^raid(%d+)$") or unit:match("^party(%d)$")
+        return r and client.raid and w:RaidMembers(client.raid)[tonumber(r)] or nil
+    end
+    local function AuraOf(c, spell)
+        local minutes = c.buffs and c.buffs[spell]
+        if minutes == nil then return nil end
+        if client.aurasSecret then return SECRET end
+        return { spellId = spell, expirationTime = minutes == 0 and 0 or w.now + minutes * 60 }
+    end
     local api = {
         -- Lua and WoW's Lua aliases
         string = string, table = table, math = math, bit = bit, os = nil, io = nil,
@@ -323,6 +334,7 @@ function Client:MakeEnv()
         SlashCmdList = {},
         RAID_CLASS_COLORS = {},
         Enum = { AddOnRestrictionType = { Combat = 0, Encounter = 1 }, LootMethod = { Masterlooter = 2 },
+            ItemClass = { Consumable = 0 },
             TooltipDataType = { Item = 0 } },
         TooltipDataProcessor = { AddTooltipPostCall = noop },
 
@@ -342,8 +354,23 @@ function Client:MakeEnv()
                     weekday = t.wday }
             end,
         },
-        C_AddOns = { GetAddOnMetadata = function() return "test" end },
+        -- client.version: the addon version this client reports ("test", which is no version, when not set).
+        C_AddOns = { GetAddOnMetadata = function(_, field)
+            return field == "Version" and client.version or "test"
+        end },
+        -- Plain addon messages (not the addon's own comm, which the tests replace): delivered to every online
+        -- client as CHAT_MSG_ADDON, the sender included, as the game does.
         C_ChatInfo = { InChatMessagingLockdown = function() return client.locked == true end,
+            RegisterAddonMessagePrefix = noop,
+            SendAddonMessage = function(prefix, text, channel)
+                w:Schedule(0.1, function()
+                    for _, other in pairs(w.clients) do
+                        if not other.offline and (channel == "GUILD" or other.raid == client.raid) then
+                            other:Event("CHAT_MSG_ADDON", prefix, text, channel, me.name)
+                        end
+                    end
+                end, client)
+            end,
             SendChatMessage = function(text, channel) client.chat = client.chat or {}; table.insert(client.chat, text) end },
         C_RestrictedActions = { IsAddOnRestrictionActive = function() return client.locked == true end },
         InCombatLockdown = function() return client.combat == true end,
@@ -389,8 +416,14 @@ function Client:MakeEnv()
             if unit == "player" then return me.name end
             local b = unit:match("^boss(%d)$")
             if b then return client.bosses and client.bosses[tonumber(b)] and client.bosses[tonumber(b)].name end
+            local other = UnitClient(unit)
+            return other and other.member.name
         end,
-        UnitClass = function(unit) if unit == "player" then return me.class, me.class end end,
+        UnitClass = function(unit)
+            if unit == "player" then return me.class, me.class end
+            local other = UnitClient(unit)
+            if other then return other.member.class, other.member.class end
+        end,
         UnitFactionGroup = function(unit) if unit == "player" then return "Alliance", "Alliance" end end,
         -- The loot window: client.loot = { { link = "item:1", quality = 4 } }; client.instanceName for GetInstanceInfo.
         GetNumLootItems = function() return #(client.loot or {}) end,
@@ -419,25 +452,111 @@ function Client:MakeEnv()
             return m.name, c.raidRank or 0, 1, m.level, m.class, m.class, "Zone", not c.offline, false,
                 nil, c.isML or false, c.role or "DAMAGER"
         end,
+        UnitIsConnected = function(unit)
+            if unit == "player" then return true end
+            local r = unit:match("^raid(%d+)$") or unit:match("^party(%d)$")
+            local c = r and client.raid and w:RaidMembers(client.raid)[tonumber(r)]
+            return c ~= nil and c ~= false and not c.offline
+        end,
         UnitIsGroupLeader = function(unit) return unit == "player" and client.raidRank == 2 end,
+        UnitIsGroupAssistant = function(unit) return unit == "player" and client.raidRank == 1 end,
+        -- The role set in the group: a client's role ("TANK", "HEALER", "DAMAGER"), "NONE" when not set; a client
+        -- with mainTank = true is marked Main Tank.
+        UnitGroupRolesAssigned = function(unit)
+            local other = unit == "player" and client or UnitClient(unit)
+            return other and other.role or "NONE"
+        end,
+        GetPartyAssignment = function(kind, unit)
+            local other = unit == "player" and client or UnitClient(unit)
+            return kind == "MAINTANK" and other ~= nil and other.mainTank == true
+        end,
         UnitIsUnit = function(a, b) return a == b end,
 
         -- Items: every item is a level-60 helm unless a test says otherwise.
         C_Item = {
             GetItemInfoInstant = function(link)
-                local id = tonumber(tostring(link):match("item:(%d+)"))
+                local id = tonumber(link) or tonumber(tostring(link):match("item:(%d+)"))
+                -- w.itemClass = { [itemID] = { classID, subClassID } } for items that aren't armor.
+                local class = w.itemClass and w.itemClass[id]
+                if class then return id, "Consumable", "", "", 0, class[1], class[2] end
                 return id, "Armor", "Plate", (w.equipLoc and w.equipLoc[id]) or "INVTYPE_HEAD", 0, 4, 4
             end,
             GetDetailedItemLevelInfo = function(link) return (w.itemLevel and w.itemLevel[link]) or 60 end,
             GetItemInfo = function(id) return nil end,
             GetItemNameByID = function(id) return nil end,
             GetItemCount = function(id) return (client.items and client.items[id]) or 0 end,
+            -- w.itemSpells = { [itemID] = spellID }: the spell an item's use casts.
+            GetItemSpell = function(id)
+                local spell = w.itemSpells and w.itemSpells[id]
+                if spell then return "Spell " .. spell, spell end
+            end,
         },
         C_QuestLog = { IsQuestFlaggedCompleted = function(id) return client.quests and client.quests[id] or false end },
-        C_UnitAuras = { GetAuraDataByIndex = function() return nil end },
+        -- Buffs: client.buffs = { [spellID] = minutes left (0 = no timer) }. client.aurasSecret makes them secret, as in
+        -- an encounter. A raid member is out of sight when their client has hidden = true.
+        C_UnitAuras = {
+            GetAuraDataByIndex = function(unit, i)
+                if unit ~= "player" then return nil end
+                local ids = {}
+                for id in pairs(client.buffs or {}) do ids[#ids + 1] = id end
+                table.sort(ids)
+                return ids[i] and { spellId = ids[i], name = "Buff " .. ids[i], icon = 1 } or nil
+            end,
+            GetPlayerAuraBySpellID = function(spell) return AuraOf(client, spell) end,
+            GetUnitAuraBySpellID = function(unit, spell)
+                if unit == "player" then return AuraOf(client, spell) end
+                local other = UnitClient(unit)
+                if not other or other.hidden then return nil end
+                if client.aurasSecret then return SECRET end
+                return AuraOf(other, spell)
+            end,
+        },
+        C_Secrets = {
+            ShouldAurasBeSecret = function() return client.aurasSecret == true end,
+            GetSpellAuraSecrecy = function() return 0 end,
+        },
+        UnitIsVisible = function(unit)
+            if unit == "player" then return true end
+            local other = UnitClient(unit)
+            return other ~= nil and not other.hidden
+        end,
+        -- client.weaponBuff = minutes left on the main hand's oil or stone.
+        GetWeaponEnchantInfo = function()
+            if client.weaponBuff then return true, client.weaponBuff * 60000, 0, 1 end
+            return false, 0, 0, 0
+        end,
+        -- Talents: client.trees = { { id, name, spent } }, the groups of the class's one trait tree.
+        C_ClassTalents = { GetActiveConfigID = function() return client.trees and 1 or nil end },
+        C_Traits = {
+            GetConfigInfo = function() return { treeIDs = { 1 } } end,
+            GetGroupDisplayInfoByTreeID = function()
+                local out = {}
+                for _, t in ipairs(client.trees or {}) do out[#out + 1] = { groupID = t.id, displayName = t.name } end
+                return out
+            end,
+            GetGroupCurrencyInfo = function()
+                local out = {}
+                for _, t in ipairs(client.trees or {}) do
+                    out[#out + 1] = { traitNodeGroupID = t.id, currencyInfos = { { spent = t.spent } } }
+                end
+                return out
+            end,
+        },
+        -- Bags: client.items = { [itemID] = count }, all in bag 0.
+        C_Container = {
+            GetContainerNumSlots = function(bag) return bag == 0 and 40 or 0 end,
+            GetContainerItemID = function(_, slot)
+                local ids = {}
+                for id in pairs(client.items or {}) do ids[#ids + 1] = id end
+                table.sort(ids)
+                return ids[slot]
+            end,
+        },
+        GetCursorInfo = function() if client.cursorItem then return "item", client.cursorItem, "item:" .. client.cursorItem end end,
+        ClearCursor = function() client.cursorItem = nil end,
         GetInventoryItemDurability = function() return nil end,
         GetInventoryItemLink = function(_, slot) return client.equipped and client.equipped[slot] end,
-        C_PartyInfo = { GetLootMethod = function() return 0 end },
+        C_PartyInfo = { GetLootMethod = function() return 0 end, DoCountdown = function() end },
         C_Spell = { GetSpellName = function(id) return "Recipe " .. id end },
 
         -- Mailbox: client.inbox = { { sender, money, cod, daysLeft, items } }
@@ -450,6 +569,18 @@ function Client:MakeEnv()
         TakeInboxMoney = function(i)
             table.remove(client.inbox, i)
             w:Schedule(0.2, function() client:Event("MAIL_INBOX_UPDATE") end, client)
+        end,
+        -- Sending: the gold leaves client.money and the mail is kept in client.sent = { { to, money, subject } }.
+        GetMoney = function() return client.money or 0 end,
+        GetSendMailPrice = function() return 30 end,
+        SetSendMailMoney = function(copper) client.sendMoney = copper end,
+        SendMail = function(to, subject, body)
+            local money = client.sendMoney or 0
+            client.sendMoney = nil
+            client.money = (client.money or 0) - money - 30
+            client.sent = client.sent or {}
+            table.insert(client.sent, { to = to, money = money, subject = subject, body = body })
+            w:Schedule(0.2, function() client:Event("MAIL_SEND_SUCCESS") end, client)
         end,
         RandomRoll = function(low, high)
             local n = w.nextRoll or math.random(low, high)

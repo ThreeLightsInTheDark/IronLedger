@@ -68,9 +68,10 @@ function Council:RaidGuids()
     local out = {}
     if IsInRaid() then
         for i = 1, GetNumGroupMembers() do
-            local name, _, _, _, _, _, _, online = GetRaidRosterInfo(i)
-            local entry = name and online and IL.Roster:ByName(name)
-            if entry then out[#out + 1] = entry.guid end
+            -- By GUID: the game gives group members' first names only, which can't be looked up in the roster.
+            local unit = "raid" .. i
+            local guid = UnitGUID(unit)
+            if guid and not issecretvalue(guid) and UnitIsConnected(unit) and IL.Roster:Get(guid) then out[#out + 1] = guid end
         end
     elseif IsInGroup() then
         for _, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
@@ -749,11 +750,18 @@ end
 -- /il lctest uses the gear the player is wearing: those items exist on this server and their data is always loaded.
 -- (Fixed item IDs from the original game turned out not to exist on Forever.)
 ---------------------------------------------------------------------------
-local TEST_SLOTS = { 1, 3, 5, 10, 16, 15, 7, 13 }  -- head, shoulders, chest, hands, main hand, back, legs, trinket
+-- A ring and a trinket come first, so every test session has the two kinds of item a raider wears two of (the
+-- candidate table then shows both equipped ones). Then head, shoulders, chest, hands, main hand, back, legs.
+local TEST_PAIRS = { { 11, 12 }, { 13, 14 } }  -- finger, trinket: the first of each pair that holds an item
+local TEST_SLOTS = { 1, 3, 5, 10, 16, 15, 7 }
 local TEST_COUNT = 5
 
 local function StartTest()
     local links = {}
+    for _, pair in ipairs(TEST_PAIRS) do
+        local link = GetInventoryItemLink("player", pair[1]) or GetInventoryItemLink("player", pair[2])
+        if link then links[#links + 1] = link end
+    end
     for _, slot in ipairs(TEST_SLOTS) do
         local link = GetInventoryItemLink("player", slot)
         if link and #links < TEST_COUNT then links[#links + 1] = link end

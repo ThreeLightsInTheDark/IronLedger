@@ -32,7 +32,7 @@ local PAGE_ICONS = {
     roster = "INV_Misc_GroupNeedMore", board = "INV_Letter_15", recruitment = "INV_Letter_09",
     activity = "Spell_Nature_TimeStop",
     schedule = "INV_Misc_PocketWatch_01", teams = "INV_BannerPVP_02", attendance = "INV_Misc_Note_01",
-    assignments = "INV_Scroll_03", readiness = "INV_Potion_54", attunements = "INV_Misc_Key_14",
+    assignments = "INV_Scroll_03", readiness = "INV_Potion_54", consumables = "INV_Misc_Food_15", attunements = "INV_Misc_Key_14",
     council = "INV_Misc_Bag_10", wishlists = "INV_Scroll_05", history = "INV_Misc_Book_09",
     itemrules = "INV_Misc_Note_06", rotation = "Achievement_Reputation_01", audit = "INV_Misc_Spyglass_02",
     crafting = "Trade_BlackSmithing", professions = "Trade_Engineering", fifty = "INV_Misc_Coin_17",
@@ -119,8 +119,7 @@ local function PageButton(n)
     b.bar:SetWidth(3)
     b.bar:SetPoint("TOPLEFT", 1, -1)
     b.bar:SetPoint("BOTTOMLEFT", 1, 1)
-    b.libList = true -- an entry in the list of pages: the game's list look under its art (the Forever skin)
-    UI:Reskin(b)
+    UI:SetLook(b, "list") -- an entry in the list of pages, not an action
     window.navButtons[n] = b
     return b
 end
@@ -238,11 +237,7 @@ end
 
 local function Refresh()
     if not window or not window:IsShown() then return end
-    -- Title bar colours follow the skin's accent; the crest follows the guild's tabard.
-    local a = UI:GetAccent()
-    window.glow:SetVertexColor(a[1], a[2], a[3], 0.28)
-    window.rule:SetColorTexture(a[1], a[2], a[3], 0.8)
-    window.crest:Draw()
+    window.crest:Draw() -- it follows the guild's tabard
     if not IL.ready then return ShowWaiting() end
     window.waiting:Hide()
     window.nav:Show()
@@ -259,9 +254,11 @@ local function Refresh()
     elseif current.refresh then
         current.refresh()
     end
+    local newer = IL.Version:Available()
     window.status:SetText(format(L["%s  |  %d online with the addon  |  v%s"],
         IL.sandbox and UI.Color("alert", (IL.guildKey or "")) or (IL.guildKey or ""),
-        IL.Util.Count(IL.Comm.peers) + 1, IL.VERSION))
+        IL.Util.Count(IL.Comm.peers) + 1, IL.VERSION)
+        .. (newer and ("  " .. UI.Color("alert", format(L["(v%s is out: please update)"], newer))) or ""))
 end
 UI.Refresh = Refresh
 
@@ -290,14 +287,7 @@ local function Create()
 
     -- Title bar: the guild's crest and the addon's name over an accent glow that fades to the right, with an accent
     -- rule under it.
-    window.glow = window:CreateTexture(nil, "BORDER")
-    window.glow:SetPoint("TOPLEFT", 1, -1)
-    window.glow:SetSize(520, TITLE_H - 1)
-    window.glow:SetTexture(UI.FADE)
-    window.rule = window:CreateTexture(nil, "ARTWORK")
-    window.rule:SetHeight(1)
-    window.rule:SetPoint("TOPLEFT", 1, -TITLE_H)
-    window.rule:SetPoint("TOPRIGHT", -1, -TITLE_H)
+    UI:TitleGlow(window, TITLE_H, { width = 520, glow = 0.28, rule = 0.8, layer = "BORDER", sublevel = 0 })
     window.crest = UI:GuildCrest(window, 26)
     window.crest:SetPoint("TOPLEFT", 10, -(TITLE_H - 26) / 2)
     local title = UI:Text(window, "title")
@@ -315,7 +305,7 @@ local function Create()
     UI:Tooltip(opts, L["Options"])
     -- Under the game's art (the Forever skin) the window is drawn as the game's own: the addon's icon in the round
     -- portrait at its corner, the title in the frame's title bar right of it, and the close and options buttons over
-    -- the frame's corner. The crest, glow and rule of the library's title strip give way to that.
+    -- the frame's corner. The crest and the title strip's glow and rule give way to that.
     UI:SetPortrait(window, "Interface\\AddOns\\IronLedger\\Media\\icon")
     UI:WindowChrome(window, title, close, { opts })
     window.status = UI:Text(window, "small", "RIGHT")
@@ -336,12 +326,10 @@ local function Create()
     -- list starts below the portrait, the pages just below the title bar. Under the other skins both start below
     -- the library's taller title strip.
     local function FitTitleBar()
-        local art = UI:UsesGameArt()
+        local art = UI:ArtMetrics()
         window.crest:SetShown(not art)
-        window.glow:SetShown(not art)
-        window.rule:SetShown(not art)
-        window.nav:SetPoint("TOPLEFT", 6, art and -62 or -TITLE_H - 4)
-        window.content:SetPoint("TOPLEFT", window, "TOPLEFT", 6 + 170 + 8, art and -30 or -TITLE_H - 8)
+        window.nav:SetPoint("TOPLEFT", 6, art and -art.portrait or -TITLE_H - 4)
+        window.content:SetPoint("TOPLEFT", window, "TOPLEFT", 6 + 170 + 8, art and -art.top or -TITLE_H - 8)
     end
     FitTitleBar()
     UI:OnSkinChanged(FitTitleBar)
@@ -392,7 +380,7 @@ end
 
 IL:Listen("CHANGED", function(changed)
     if not window or not window:IsShown() then return end
-    if changed.ready or changed.roster or changed.perms or changed.roles or changed.config then
+    if changed.ready or changed.roster or changed.perms or changed.addonAdmins or changed.roles or changed.config then
         return Refresh()
     end
     if current and current.refresh and current.listens then

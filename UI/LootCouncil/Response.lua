@@ -132,9 +132,7 @@ local function Create()
     UI:Skin(frame, "window", true)
     frame.title = UI:Text(frame, "title")
     frame.title:SetPoint("TOPLEFT", 10, -8)
-    local close = UI:Button(frame, "X", 22, 20, function() frame:Hide() end)
-    close:SetPoint("TOPRIGHT", -6, -6)
-    UI:WindowChrome(frame, frame.title, close) -- the game's title bar and close button under its art
+    UI:TitleBar(frame, frame.title)
     frame.ticker = C_Timer.NewTicker(1, function() if frame:IsShown() then Refresh() end end)
 end
 

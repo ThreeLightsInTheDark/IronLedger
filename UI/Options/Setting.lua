@@ -56,9 +56,7 @@ function O.Setting(page, def)
 
     local ctrl, sync
     if def.type == "boolean" then
-        ctrl = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-        UI:EUIWidget(ctrl, "check")
-        ctrl:SetSize(24, 24)
+        ctrl = UI:CheckBox(row)
         ctrl:SetPoint("LEFT", LABEL_X - 2, 0)
         ctrl:SetScript("OnClick", function(s) Commit(def, s:GetChecked() and true or false) end)
         sync = function(v) ctrl:SetChecked(v) end

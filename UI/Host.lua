@@ -20,8 +20,15 @@ IL.LibHost = {
         panel = { bg = { 0.07, 0.10, 0.19, 0.9 }, border = { 0.20, 0.28, 0.48, 1 } },
         button = { bg = { 0.10, 0.17, 0.38, 1 }, border = { 0.28, 0.38, 0.62, 1 } },
     },
-    -- A new install starts on Blackout; the guild's skin above is there to choose.
-    defaultSkin = "blackout",
+    -- A new install starts on the Forever skin (the game's own art); the guild's skin above is there to choose.
+    defaultSkin = "forever",
+    -- The version notice (the library's Version.lua): told when another player runs a newer Iron Ledger.
+    version = {
+        title = L["Iron Ledger"],
+        saved = function() return IL.db.account end,
+        print = function(text) IL:Print(text) end,
+        onChange = function() IL:Changed("version") end,
+    },
     -- The main window (UI/Common/Window.lua), for the options' scale slider and window reset.
     applyWindow = function() IL.UI:ApplyWindow() end,
     resetWindow = function() IL.UI:ResetWindow() end,

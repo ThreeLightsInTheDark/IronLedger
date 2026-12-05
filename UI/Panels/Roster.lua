@@ -87,6 +87,8 @@ UI:RegisterPanel({
         P.search:SetPoint("TOPLEFT", 4, -26)
         P.mains = UI:Check(f, L["Mains Only"], function(on) P.mainsOnly = on; P.refresh() end)
         P.mains:SetPoint("LEFT", P.search, "RIGHT", 10, 0)
+        P.online = UI:Check(f, L["Online Only"], function(on) P.onlineOnly = on; P.refresh() end)
+        P.online:SetPoint("LEFT", P.mains.label, "RIGHT", 12, 0)
         P.mine = UI:Button(f, L["My Characters..."], 140, 22, function(s)
             local items = {}
             for _, guid in ipairs(IL.Alts:AccountChars()) do
@@ -97,7 +99,7 @@ UI:RegisterPanel({
             end
             if #items > 0 then UI:OpenMenu(s, items, 240) end
         end)
-        P.mine:SetPoint("LEFT", P.mains.label, "RIGHT", 16, 0)
+        P.mine:SetPoint("LEFT", P.online.label, "RIGHT", 16, 0)
         UI:Tooltip(P.mine, L["Every character you've logged into on this WoW account in this guild. Pick your main and the others are claimed as its alts."])
         -- Officers who can edit notes: write "Alt: <Main>" to every linked alt whose note doesn't say it yet.
         P.notes = UI:Button(f, L["Update Alt Notes"], 140, 22, function()
@@ -180,7 +182,7 @@ function P.refresh()
     local rows = {}
     IL.Roster:Each(function(guid, entry)
         local main = IL.Roster:Main(guid)
-        if (not P.mainsOnly or main == guid)
+        if (not P.mainsOnly or main == guid) and (not P.onlineOnly or IL.Roster:IsOnline(guid))
             and (P.filter == "" or strlower(entry.name):find(P.filter, 1, true)) then
             local teams = {}
             for _, t in ipairs(IL.Teams:Of(guid)) do teams[#teams + 1] = t.d.name end

@@ -13,6 +13,7 @@ C_CVar
 C_Calendar
 C_ChatInfo
 C_ClassColor
+C_ClassTalents
 C_Container
 C_CurrencyInfo
 C_DateAndTime
@@ -27,6 +28,7 @@ C_PartyInfo
 C_QuestLog
 C_Reputation
 C_RestrictedActions
+C_Secrets
 C_Spell
 C_SpellBook
 C_Texture
@@ -47,6 +49,7 @@ Constants
 CreateFrame
 CreateVector2D
 DEFAULT_CHAT_FRAME
+DoReadyCheck
 DressUpFrame
 DressUpLink
 EllesmereUI
@@ -100,6 +103,7 @@ GetNumGuildMembers
 GetNumLootItems
 GetNumSubgroupMembers
 GetNumTrainerServices
+GetPartyAssignment
 GetProfessionInfo
 GetProfessions
 GetRaidRosterInfo
@@ -107,6 +111,7 @@ GetRealZoneText
 GetRealmName
 GetSendMailItem
 GetSendMailMoney
+GetSendMailPrice
 GetServerTime
 GetSubZoneText
 GetTime
@@ -240,10 +245,12 @@ UnitClass
 UnitExists
 UnitFactionGroup
 UnitGUID
+UnitGroupRolesAssigned
 UnitIsConnected
 UnitIsGroupAssistant
 UnitIsGroupLeader
 UnitIsUnit
+UnitIsVisible
 UnitLevel
 UnitName
 UpdateUIPanelPositions

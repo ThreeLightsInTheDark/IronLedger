@@ -43,21 +43,21 @@ function M:IsVisible()
     return true
 end
 function M:SetText(text)
-    self.text = tostring(text or "")
+    self.stubText = tostring(text or "")
     if self.kind == "EditBox" then Run(self, "OnTextChanged", false) end
 end
-function M:GetText() return self.text end
+function M:GetText() return self.stubText end
 function M:SetNumber(n) self:SetText(n) end
-function M:GetNumber() return tonumber(self.text) or 0 end
+function M:GetNumber() return tonumber(self.stubText) or 0 end
 function M:SetSize(w, h) self.w, self.h = w, h end
 function M:SetWidth(w) self.w = w end
 function M:SetHeight(h) self.h = h end
 function M:GetWidth() return self.w end
 function M:GetHeight() return self.h end
 function M:GetSize() return self.w, self.h end
-function M:GetStringWidth() return #self.text * 6 end
+function M:GetStringWidth() return #self.stubText * 6 end
 function M:GetStringHeight() return 12 end
-function M:GetUnboundedStringWidth() return #self.text * 6 end
+function M:GetUnboundedStringWidth() return #self.stubText * 6 end
 function M:GetParent() return self.parent end
 function M:SetParent(p) self.parent = p end
 function M:GetName() return self.name end
@@ -70,6 +70,7 @@ function M:IsEnabled() return self.enabled end
 function M:IsObjectType(kind) return self.kind == kind end
 function M:GetObjectType() return self.kind end
 function M:GetPoint() return "CENTER", nil, "CENTER", 0, 0 end
+function M:GetNumPoints() return 1 end
 function M:GetEffectiveScale() return 1 end
 function M:GetScale() return 1 end
 function M:GetAlpha() return 1 end
@@ -130,7 +131,7 @@ function UIStub.install(client)
     local widgets = {}
     local mt = {}
     local function Make(kind, name, parent)
-        local w = setmetatable({ kind = kind, name = name, parent = parent, scripts = {}, shown = true, text = "",
+        local w = setmetatable({ kind = kind, name = name, parent = parent, scripts = {}, shown = true, stubText = "",
             w = 100, h = 20, enabled = true }, mt)
         widgets[#widgets + 1] = w
         if name then env[name] = w end
@@ -140,10 +141,18 @@ function UIStub.install(client)
 
     local oldCreate = api.CreateFrame
     api.CreateFrame = function(kind, name, parent, template)
-        -- Event frames made without a parent keep the logic stub's frame, which delivers the simulated events.
-        if not parent and not name and not template then return oldCreate(kind, name, parent, template) end
         local w = Make(kind, name, parent)
+        -- A frame made without a parent may be an event frame: it registers with the logic stub, which delivers the
+        -- simulated events to its OnEvent script.
+        if not parent and not name and not template then
+            local events = oldCreate(kind, name, parent, template)
+            w.RegisterEvent, w.UnregisterEvent = events.RegisterEvent, events.UnregisterEvent
+        end
         if kind == "ScrollFrame" then w.ScrollBar = Make("Slider", nil, w) end
+        if template == "NineSlicePanelTemplate" then w.TopLeftCorner = Make("Texture", nil, w) end
+        if template == "InputBoxTemplate" then
+            for _, key in ipairs({ "Left", "Middle", "Right" }) do w[key] = Make("Texture", nil, w) end
+        end
         if name and template then
             for _, part in ipairs(TEMPLATE_PARTS[template] or {}) do Make("Frame", name .. part, w) end
         end

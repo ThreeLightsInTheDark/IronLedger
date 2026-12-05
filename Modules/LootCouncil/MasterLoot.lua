@@ -136,10 +136,10 @@ end
 
 -- The trade waiting for the current trade partner, if any.
 function ML:TradeForPartner()
-    local name = UnitName("NPC")
-    if not name then return nil end
+    local guid = UnitGUID("NPC")
+    if not guid then return nil end
     for _, t in ipairs(ML:Trades()) do
-        if IL.Roster:Name(t.winner) == name then return t end
+        if t.winner == guid then return t end
     end
 end
 

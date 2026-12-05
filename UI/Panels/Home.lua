@@ -59,6 +59,19 @@ local function Dim(text) return UI.Color("dim", text) end
 ---------------------------------------------------------------------------
 -- What each card says
 ---------------------------------------------------------------------------
+-- A last line for the Next Raid card: what this character still has to use or bring for its consumables profile.
+-- Empty when no profile applies to it.
+local function Consumables()
+    local C = IL.Consumables
+    local view = C:View(IL.Roster.me)
+    if #view.slots == 0 then return "" end
+    local label = "\n" .. L["Consumables"] .. ": "
+    if not view.reported then return label .. Dim(L["not checked yet"]) end
+    local todo = C:Todo(view)
+    if #todo == 0 then return label .. UI.Color("good", L["ready"]) end
+    return label .. UI.Color("alert", table.concat(todo, ". "))
+end
+
 local function NextRaid()
     local Sch = IL.Schedule
     local e = Sch:NextForMe()
@@ -67,6 +80,7 @@ local function NextRaid()
     local status = s and UI.Color("good", Sch.LABELS[s.d.status]) or UI.Color("bad", L["Not Answered"])
     local open = Sch:IsOpen(e) and "" or ("  " .. Dim(L["signups closed"]))
     return format("%s\n%s\n%s: %s%s", e.d.title, IL.Time.Both(e.d.start), L["Your Signup"], status, open)
+        .. Consumables()
 end
 
 -- The text of a post on one line, cut to about n characters at a word.
@@ -237,7 +251,7 @@ UI:RegisterPanel({
     id = "home", group = "top", title = L["Home"], order = 0,
     listens = { "events", "signups", "posts", "polls", "pollVotes", "craftOrders", "craftClaims", "recipes",
         "craftPrefs", "lc", "wishlists", "teams", "lfgPosts", "groupRuns", "runSignups", "fiftyRounds", "fiftyEntries",
-        "roster" },
+        "roster", "readiness", "conProfiles", "conAssign" },
     build = function(f)
         H.frame = f
         H.welcome = UI:Text(f, "title")

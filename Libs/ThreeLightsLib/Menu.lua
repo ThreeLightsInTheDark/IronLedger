@@ -10,7 +10,8 @@ local UI = ns.UI
 -- returns the button text. icon: a texture shown before the text; indent: steps of 10 pixels; link: an item link for
 -- the row's tooltip; keepOpen: picking it leaves the menu open (and redraws it).
 ---------------------------------------------------------------------------
-local MENU_ROW, MENU_ROWS = 22, 14
+-- A menu shows up to MENU_ROWS choices at once; a longer one scrolls, with a scroll bar to say so.
+local MENU_ROW, MENU_ROWS = 22, 20
 local menu
 
 -- The narrowest a button's or dropdown's menu is drawn; the addon may raise it.
@@ -24,8 +25,14 @@ function UI:CloseMenu()
 end
 
 local function DrawMenu()
+    -- More choices than fit: the rows make room for the bar, which shows where the menu is scrolled to.
+    local over = #menu.items > menu.visible
+    local right = over and -(UI:BarGutter() + 1) or -3
+    menu.bar:Update(menu.offset, #menu.items, menu.visible)
+    menu.bar.track:SetShown(over)
     for i = 1, MENU_ROWS do
         local row, item = menu.rows[i], menu.items[menu.offset + i]
+        row:SetPoint("TOPRIGHT", right, -3 - (i - 1) * MENU_ROW)
         if item and i <= menu.visible then
             row.item = item
             row.icon:SetShown(item.icon ~= nil)
@@ -44,8 +51,8 @@ local function DrawMenu()
     end
 end
 
--- The menu: a check mark on the current choice, scrolls with the wheel, opens above its button
--- when there is no room below.
+-- The menu: a check mark on the current choice; one with more than MENU_ROWS choices scrolls with the wheel or its
+-- scroll bar. Opens above its button when there is no room below.
 local function MakeMenu()
     local catcher = CreateFrame("Button", nil, UIParent)
     catcher:SetAllPoints(UIParent)
@@ -66,6 +73,10 @@ local function MakeMenu()
         s.offset = math.max(0, math.min(#s.items - s.visible, s.offset - delta * 3))
         DrawMenu()
     end)
+    menu.bar = UI:RowScrollbar(menu, function(offset)
+        menu.offset = offset
+        DrawMenu()
+    end, { top = 4, bottom = 4 })
     menu.rows = {}
     for i = 1, MENU_ROWS do
         local row = CreateFrame("Button", nil, menu)
@@ -126,7 +137,7 @@ function UI:OpenMenu(owner, items, width)
     menu:SetScale(owner:GetEffectiveScale() / UIParent:GetEffectiveScale())
     local height = menu.visible * MENU_ROW + 6
     menu:ClearAllPoints()
-    if owner.libList then
+    if owner.libRowMenus then
         -- A list row's menu opens at the mouse, as wide as it needs, not under the whole list.
         menu:SetSize(width or 180, height)
         local x, y = GetCursorPosition()
@@ -157,9 +168,8 @@ function UI:OpenMenu(owner, items, width)
 end
 
 function UI:Dropdown(parent, w, h, getLabel, getItems)
-    local b = UI:Button(parent, "", w, h)
-    b.libBoxed = true -- a choice, not an action: a box under the game's art, where push buttons are red
-    UI:Reskin(b)
+    -- A choice, not an action: a box under the Forever skin, where push buttons are red.
+    local b = UI:SetLook(UI:Button(parent, "", w, h), "box")
     b.text:SetJustifyH("LEFT")
     -- The down arrow.
     b.arrow = b:CreateTexture(nil, "OVERLAY")

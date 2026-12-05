@@ -1,7 +1,10 @@
 # Globals the library's files read: Lua and WoW API names, confirmed for WoW: Forever. For tools/check.py.
+C_AddOns
+C_ChatInfo
 C_Item
 C_Timer
 ChatFrameUtil
+ClearCursor
 ColorPickerFrame
 CreateFrame
 EllesmereUI
@@ -12,10 +15,15 @@ GetBindingName
 GetBindingText
 GetCVarBool
 GetCurrentBindingSet
+GetCursorInfo
 GetCursorPosition
+GetTime
 InCombatLockdown
 IsAltKeyDown
 IsControlKeyDown
+IsInGroup
+IsInGuild
+IsInRaid
 IsMouseButtonDown
 IsShiftKeyDown
 LibStub
@@ -33,6 +41,7 @@ _G
 format
 hooksecurefunc
 ipairs
+issecretvalue
 math
 pairs
 print

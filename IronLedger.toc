@@ -3,7 +3,7 @@
 ## Notes: Guild management for WoW: Forever: raid teams, signups, attendance, loot council, wishlists, crafting orders, 50/50 raffle and guild admin tools.
 ## Author: ThreeLights
 ## X-License: GPL-3.0-only
-## Version: 0.1.0-beta1
+## Version: 0.1.0-beta2
 ## Category: Guild
 ## IconTexture: Interface\AddOns\IronLedger\Media\icon
 ## SavedVariables: IronLedgerDB
@@ -31,6 +31,8 @@ Data\Raids.lua
 Data\Dungeons.lua
 Data\Items.lua
 Data\Loot.lua
+Data\Consumables.lua
+Data\Buffs.lua
 
 Modules\Alts.lua
 Modules\Teams.lua
@@ -49,6 +51,8 @@ Modules\Professions.lua
 Modules\Crafting.lua
 Modules\FiftyFifty.lua
 Modules\Attunements.lua
+Modules\Consumables.lua
+Modules\RaidBuffs.lua
 Modules\Readiness.lua
 Modules\Assignments.lua
 Modules\Bank.lua
@@ -59,6 +63,8 @@ Modules\Groups.lua
 
 UI\Host.lua
 Libs\ThreeLightsLib\Skin.lua
+Libs\ThreeLightsLib\SkinEllesmere.lua
+Libs\ThreeLightsLib\SkinForever.lua
 Libs\ThreeLightsLib\Scrollbar.lua
 Libs\ThreeLightsLib\Controls.lua
 Libs\ThreeLightsLib\Menu.lua
@@ -67,10 +73,13 @@ Libs\ThreeLightsLib\Suggest.lua
 Libs\ThreeLightsLib\Completion.lua
 Libs\ThreeLightsLib\ItemSuggest.lua
 Libs\ThreeLightsLib\Drag.lua
+Libs\ThreeLightsLib\ItemSlot.lua
 Libs\ThreeLightsLib\Dialog.lua
 Libs\ThreeLightsLib\Form.lua
 Libs\ThreeLightsLib\KeyBinding.lua
+Libs\ThreeLightsLib\Version.lua
 Libs\ThreeLightsLib\Options.lua
+Libs\ThreeLightsLib\Launcher.lua
 Libs\ThreeLightsLib\WhatsNew.lua
 UI\Common\Guild.lua
 UI\Common\Window.lua
@@ -89,6 +98,7 @@ UI\Panels\History.lua
 UI\Panels\Crafting.lua
 UI\Panels\FiftyFifty.lua
 UI\Panels\Raid.lua
+UI\Panels\Consumables.lua
 UI\Panels\Board.lua
 UI\Panels\Recruitment.lua
 UI\Panels\Activity.lua
@@ -97,6 +107,7 @@ UI\Panels\LFG.lua
 UI\Panels\Runs.lua
 UI\LootCouncil\Response.lua
 UI\LootCouncil\Voting.lua
+UI\Launcher.lua
 UI\Options\Setting.lua
 UI\Options\Options.lua
 UI\WhatsNew.lua

@@ -549,10 +549,10 @@ function Schedule:SeatGroups(eventId)
     end
     local roster = {}
     for i = 1, GetNumGroupMembers() do
-        local name, _, group = GetRaidRosterInfo(i)
-        if name and not issecretvalue(name) then
-            local guid = IL.Roster:ByName(name)
-            if guid then roster[#roster + 1] = { index = i, guid = guid, group = group } end
+        local _, _, group = GetRaidRosterInfo(i)
+        local guid = UnitGUID("raid" .. i)
+        if guid and not issecretvalue(guid) and IL.Roster:Get(guid) then
+            roster[#roster + 1] = { index = i, guid = guid, group = group }
         end
     end
     local done = 0

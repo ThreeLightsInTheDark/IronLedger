@@ -213,3 +213,103 @@ test("roster search suggests names that start with the text first, ignoring case
     eq(#R:Search("r", 1), 1, "max")
     eq(#R:Search("  ", 8), 0, "blank")
 end)
+
+test("an Addon Admin has every permission, and only admins can give or remove the role", function(w)
+    local c = w:Guild(3, { names = { "Officer", "Helper", "Member" }, ranks = { 1, 3, 3 } })
+    local gm, officer, helper, member = c[1], c[2], c[3], c[4]
+    local hg = helper.member.guid
+    falsy(member.IL.Perm:Has(hg, "admin.config"), "no admin before the grant")
+    -- An officer has lc.configure (the other personal roles) but not admin.config, so can't give this one.
+    truthy(officer.IL.Perm:Me("lc.configure"), "officer assigns roles")
+    falsy(officer.IL.Perm:SetRole(officer.member.guid, "addonAdmin", nil, true), "officer can't make an Addon Admin")
+    falsy(helper.IL.Perm:SetRole(hg, "addonAdmin", nil, true), "a member can't make themselves one")
+    -- A forged record sent anyway is dropped by everyone else.
+    officer.IL.Comm:Guild("PUSH", { r = { i = officer.member.guid, s = "addonAdmins", o = gm.member.guid, r = 999,
+        t = math.floor(w.now), d = {} } })
+    w:Advance(5)
+    falsy(member.IL.Perm:IsAddonAdmin(officer.member.guid), "forged grant dropped")
+    truthy(gm.IL.Perm:SetRole(hg, "addonAdmin", nil, true), "gm gives the role")
+    w:Advance(5)
+    for _, cl in ipairs(c) do
+        truthy(cl.IL.Perm:Has(hg, "admin.config"), cl.member.name .. " sees the Addon Admin")
+        eq(cl.IL.Perm:Holders("addonAdmin")[1], hg, "listed as a holder")
+    end
+    -- The Addon Admin's own edits are accepted, including making another one.
+    truthy(helper.IL.Perm:SetRankCap(w.ranks[4], "board.post", true), "addon admin edits the rank grid")
+    truthy(helper.IL.Perm:SetRole(member.member.guid, "addonAdmin", nil, true), "addon admin gives the role")
+    w:Advance(5)
+    truthy(officer.IL.Perm:Has(member.member.guid, "board.post"), "grid edit reached others")
+    truthy(officer.IL.Perm:IsAddonAdmin(member.member.guid), "second Addon Admin reached others")
+    -- Removing it takes the permissions away everywhere, and a late joiner learns the current list.
+    truthy(gm.IL.Perm:SetRole(hg, "addonAdmin", nil, false), "gm removes the role")
+    w:Advance(5)
+    for _, cl in ipairs(c) do falsy(cl.IL.Perm:Has(hg, "admin.config"), cl.member.name .. " sees it removed") end
+    falsy(helper.IL.Perm:SetRankCap(w.ranks[4], "lc.ml", true), "a removed admin can't edit the grid")
+    local late = w:AddClient("Late")
+    w:Advance(400) -- past one periodic digest
+    truthy(late.IL.Perm:IsAddonAdmin(member.member.guid), "late joiner has the remaining Addon Admin")
+    falsy(late.IL.Perm:IsAddonAdmin(hg), "and not the removed one")
+end)
+
+test("three agreeing members set a newcomer up while the Guild Master is offline; two can't", function(w)
+    local c = w:Guild(3)
+    local gm = c[1]
+    gm.IL.Perm:SetRankCap(w.ranks[3], "board.post", true)
+    gm.IL.Perm:SetRole(c[2].member.guid, "addonAdmin", nil, true)
+    w:Advance(10)
+    gm:Logout()
+    c[4]:Logout()
+    w:Advance(5)
+    local late = w:AddClient("Late")
+    w:Advance(700)
+    falsy(late.IL.ready, "two members are not enough")
+    c[4]:Login()
+    w:Advance(700)
+    truthy(late.IL.ready, "three members are")
+    truthy(late.IL.Sync:Get("perms", "ranks").d.caps[w.ranks[3]]["board.post"], "with the guild's rank grid")
+    truthy(late.IL.Perm:IsAddonAdmin(c[2].member.guid), "and its Addon Admins")
+    truthy(late.IL.Sync.Bootstrapping(), "provisional until the Guild Master is seen")
+    -- From here the newcomer follows the guild like anyone else.
+    truthy(c[2].IL.Perm:SetRankCap(w.ranks[3], "lc.ml", true), "the Addon Admin edits the grid")
+    w:Advance(10)
+    truthy(late.IL.Sync:Get("perms", "ranks").d.caps[w.ranks[3]]["lc.ml"], "the newcomer takes the edit")
+    gm:Login()
+    w:Advance(700)
+    falsy(late.IL.Sync.Bootstrapping(), "the Guild Master confirmed the setup")
+    for _, ds in ipairs({ "config", "perms", "addonAdmins" }) do
+        for _, rec in pairs(late.IL.guild.data[ds]) do falsy(rec.q, ds .. " no longer provisional") end
+    end
+end)
+
+test("a forged setup needs three members, and the Guild Master's copy replaces it", function(w)
+    local c = w:Guild(3)
+    local gm = c[1]
+    w:Advance(10)
+    gm:Logout()
+    local cheat = c[2].member.guid
+    local function Forge(cl)
+        cl.IL.guild.data.perms.ranks = { id = "ranks", ds = "perms", own = cheat, rev = 9999, ts = math.floor(w.now),
+            ver = true, d = { caps = { [w.ranks[3]] = { ["admin.config"] = true } }, flags = {} } }
+        cl.IL.Sync._Invalidate("perms")
+    end
+    Forge(c[2])
+    Forge(c[3])
+    local late = w:AddClient("Late")
+    w:Advance(700)
+    truthy(late.IL.ready, "the config still has three members behind it")
+    eq(late.IL.Sync:Get("perms", "ranks"), nil, "two forgers and one honest member: no grid is taken")
+    Forge(c[4])
+    w:Advance(700)
+    truthy(late.IL.Perm:Has(cheat, "admin.config"), "three colluding members do fool a newcomer")
+    gm:Login()
+    w:Advance(700)
+    falsy(late.IL.Perm:Has(cheat, "admin.config"), "until the Guild Master is online")
+    eq(late.IL.Sync:Get("perms", "ranks").rev, gm.IL.Sync:Get("perms", "ranks").rev, "the Guild Master's grid replaced it")
+    falsy(late.IL.Sync.Bootstrapping(), "and the setup is confirmed")
+    -- A client that was already set up never takes a setup record on members' word.
+    local settled = w:AddClient("Settled")
+    w:Advance(700)
+    gm:Logout()
+    w:Advance(700)
+    falsy(settled.IL.Perm:Has(cheat, "admin.config"), "three forgers can't change a confirmed client")
+end)

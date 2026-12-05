@@ -64,8 +64,19 @@ local function Columns()
         { title = L["BiS"], width = 34, get = function(c) return c.bis and UI.Color("gold", "*") or "" end },
     }
     for _, def in ipairs(LC.columns) do
-        cols[#cols + 1] = { title = def.title, width = def.width or 70, link = def.link, icon = def.icon,
+        local col = { title = def.title, width = def.width or 70, link = def.link, icon = def.icon,
             get = function(c) return def.get(c, ViewItem(), UI.ItemIconText) end }
+        if def.id == "eq" then
+            -- Hovering what a candidate wears compares it with the drop: the drop's tooltip first, then the
+            -- candidate's item, or both of them for a ring or trinket.
+            col.link = function(c)
+                local item, worn = ViewItem(), def.link(c)
+                if not item or type(worn) ~= "table" or #worn == 0 then return worn end
+                return { item.link, worn[1], worn[2] }
+            end
+            col.linkLabels = function() return { L["The Drop"], L["Candidate Has Equipped"], L["Candidate Has Equipped"] } end
+        end
+        cols[#cols + 1] = col
     end
     cols[#cols + 1] = { title = L["Note"], width = 0, get = function(c) return c.note or "", unpack(UI.colors.light) end }
     cols[#cols + 1] = { title = L["Votes"], width = 50, get = function(c)
@@ -193,9 +204,7 @@ local function Create()
     tinsert(UISpecialFrames, "IronLedgerCouncil")
     win.title = UI:Text(win, "title")
     win.title:SetPoint("TOPLEFT", 10, -8)
-    local close = UI:Button(win, "X", 22, 20, function() win:Hide() end)
-    close:SetPoint("TOPRIGHT", -6, -6)
-    UI:WindowChrome(win, win.title, close) -- the game's title bar and close button under its art
+    local close = UI:TitleBar(win, win.title)
     win.takeover = UI:Button(win, L["Take Over the Session"], 170, 20, function() LC:TakeOver() end)
     win.takeover:SetPoint("RIGHT", close, "LEFT", -8, 0)
     UI:Tooltip(win.takeover, L["The host has left. As a Master Looter standby you can continue the session."])

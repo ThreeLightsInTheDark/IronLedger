@@ -41,9 +41,7 @@ function UI:FormWindow(name, title, w, h)
     win.title = UI:Text(win, "title")
     win.title:SetPoint("TOPLEFT", 12, -10)
     win.title:SetText(title)
-    local close = UI:Button(win, "X", 22, 20, function() win:Hide() end)
-    close:SetPoint("TOPRIGHT", -6, -6)
-    UI:WindowChrome(win, win.title, close)
+    UI:TitleBar(win, win.title)
     return win
 end
 

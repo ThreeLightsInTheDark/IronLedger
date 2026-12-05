@@ -62,7 +62,7 @@ local function GuildPage(group)
     return {
         build = function(page)
             O.Section(page, group)
-            O.Note(page, L["Guild settings are shared with every member. Greyed-out settings need a permission you don't have."])
+            O.Note(page, L["Guild settings are shared with every member. Grayed-out settings need a permission you don't have."])
             for _, def in ipairs(SettingDefs("guild", group)) do O.Setting(page, def) end
         end,
         reset = function()
@@ -163,6 +163,18 @@ O:AddPage({ key = "main", parent = "general", label = L["Main Window"], build = 
 O:AddPage({ key = "personal", parent = "general", label = L["Personal"], build = BuildPersonal, reset = ResetPersonal,
     mine = true, visible = Ready, desc = L["Reminders and other settings that apply only to you."] })
 O:AddAppearancePages()
+O.AddLauncherPages(IL.Launcher, {
+    general = function(page, Check)
+        Check(page, L["Show Outside a Group"], "always", L["Off: the buttons appear when you join a party or raid and hide when you leave."])
+    end,
+    bars = function(page)
+        O.Slider(page, L["Pull Countdown Seconds"], 3, 30, 1, function() return IL.Launcher:Opt("pull") end,
+            function(v) IL.Launcher:SetOpt("pull", v) end, "%d")
+    end,
+    barsNote = L["Each bar is moved by itself. A button shows only while you can use it, and a bar with none is hidden: the raid lead bar needs you to lead or assist the group, or to lead a raid team."],
+    desc = L["The movable bars of buttons for ready checks, buff checks, posting what is missing, loot and opening pages."],
+    bindCommand = "/il bind",
+})
 O:AddPage({ key = "guild", label = L["Guild Settings"], cat = true, visible = Officer })
 
 -- One page under Guild settings per group that has a guild setting, in the order the groups first appear.
@@ -183,7 +195,7 @@ O:AddPage({ key = "about", label = L["About"], build = BuildAbout })
 -- Follow changes made elsewhere while the window is open: another officer's guild setting, a rank change.
 IL:Listen("CHANGED", function(changed)
     if not (O.frame and O.frame:IsShown()) then return end
-    if changed.settings or changed.perms or changed.roster or changed.ready then
+    if changed.settings or changed.perms or changed.addonAdmins or changed.roster or changed.ready then
         O:Refresh()
         O:Select(O.tab)
     end

@@ -92,6 +92,15 @@ function UI.OnlineColor(guid)
     return IL.Roster:IsOnline(guid) and UI.colors.good or OFFLINE
 end
 
+-- The mark after the name of a character who is no longer in the guild's roster, and the line that explains it.
+UI.GONE_MARK = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:12:12|t"
+function UI.GoneLine(tip, guid)
+    if IL.Roster:Get(guid) then return false end
+    tip:AddLine(IL.Roster:Name(guid), 1, 1, 1)
+    tip:AddLine(L["No longer in the guild's roster."], 1, 0.4, 0.4, true)
+    return true
+end
+
 -- A UI:List column for a player: class icon with an online dot, then the name in class color, as on the roster
 -- builder's cards. guidOf(row) gives the character (nil for none). opts.label: the name with alt and trial badges
 -- (UI:PlayerLabel); opts.fallback(row): the text when guidOf gives nil.
@@ -101,7 +110,10 @@ function UI:PlayerColumn(title, width, guidOf, opts)
         title = title, width = width,
         get = function(r)
             local guid = guidOf(r)
-            if guid then return opts.label and UI:PlayerLabel(guid) or IL.Roster:Colored(guid) end
+            if guid then
+                local text = opts.label and UI:PlayerLabel(guid) or IL.Roster:Colored(guid)
+                return IL.Roster:Get(guid) and text or (text .. " " .. UI.GONE_MARK)
+            end
             if opts.fallback then return opts.fallback(r) end
             return ""
         end,

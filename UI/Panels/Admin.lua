@@ -11,10 +11,16 @@ local perm = {}
 
 UI:RegisterPanel({
     id = "permissions", group = "admin", officer = true, title = L["Permissions"], order = 90,
-    listens = { "perms", "roles", "roster" },
+    listens = { "perms", "roles", "addonAdmins", "roster" },
     build = function(f)
         local head = UI:Heading(f, L["Rank Permissions"])
         head:SetPoint("TOPLEFT", 4, -4)
+        local settings = UI:Button(f, L["Guild Settings"], 130, 22, function()
+            IL.Options:Open("guild")
+            IL.Options:Select("guild")  -- also when the options window is already open
+        end)
+        settings:SetPoint("TOPRIGHT", -4, -28)  -- under the heading's rule, on the rank row
+        UI:Tooltip(settings, L["Opens the options window at the guild's settings: loot council, raids, 50/50 and the rest."])
         perm.rank = 1
         perm.rankDD = UI:Dropdown(f, 220, 22, function()
             return format(L["Rank %d: %s"], perm.rank, IL.Roster.ranks[perm.rank] or "?")
@@ -29,7 +35,7 @@ UI:RegisterPanel({
         perm.rankDD:SetPoint("TOPLEFT", 4, -28)
         local note = UI:Text(f, "small")
         note:SetPoint("LEFT", perm.rankDD, "RIGHT", 10, 0)
-        note:SetText(L["The Guild Master rank always has every permission."])
+        note:SetText(L["The Guild Master rank and Addon Admins always have every permission."])
         note:SetTextColor(unpack(UI.colors.dim))
         -- Permissions follow the rank's name. A renamed or deleted rank's old entry is listed here to clear.
         perm.leftover = UI:Button(f, "", 200, 22, function()
@@ -42,7 +48,9 @@ UI:RegisterPanel({
             end
             UI:OpenMenu(perm.leftover, items, 260)
         end)
-        perm.leftover:SetPoint("TOPRIGHT", -4, -28)
+        perm.leftover:SetPoint("RIGHT", settings, "LEFT", -6, 0)
+        note:SetPoint("RIGHT", perm.leftover, "LEFT", -10, 0)
+        note:SetWordWrap(false)
         UI:Tooltip(perm.leftover, L["Permissions are saved by rank name, so moving ranks in game keeps them. Renaming a rank starts it with none, and its old name stays here until you clear it."])
         perm.checks = {}
         for i, cap in ipairs(IL.Perm.CAPABILITIES) do
@@ -64,7 +72,7 @@ UI:RegisterPanel({
                 { title = L["Holders"], width = 0, get = function(r) return r.holders end },
             },
             onClick = function(r, button)
-                if not IL.Perm:Me("lc.configure") then return end
+                if not IL.Perm:CanGrant(r.role) then return end
                 if button == "RightButton" then
                     local items = {}
                     for _, guid in ipairs(IL.Perm:Holders(r.role)) do
@@ -93,7 +101,7 @@ UI:RegisterPanel({
 function perm.refresh()
     if not perm.frame then return end
     perm.rankDD:Refresh()
-    local canEdit, canRoles = IL.Perm:Me("admin.config"), IL.Perm:Me("lc.configure")
+    local canEdit, canRoles = IL.Perm:Me("admin.config"), IL.Perm:CanGrant()
     local rec = IL.Sync:Get("perms", "ranks")
     local d = rec and rec.d or { caps = {}, flags = {} }
     local name = IL.Roster.ranks[perm.rank]

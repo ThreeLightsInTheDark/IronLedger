@@ -167,7 +167,7 @@ local function Complete(eb, onPick, opts)
 end
 
 ---------------------------------------------------------------------------
--- Suggests items by name for edit box `eb` as the player types, each in its quality's color. onPick(itemID, name)
+-- Suggests items by name for edit box `eb` as the player types, each with its icon and in its quality's color. onPick(itemID, name)
 -- runs when one is picked with a click (and, without opts.complete, with Enter). opts (optional):
 --   filter(itemID)   true for the items that may be offered
 --   first(typed)     the caller's own items to list before the item list's, for `typed` (lowercase):
@@ -181,5 +181,10 @@ end
 function UI:ItemSuggest(eb, onPick, opts)
     opts = opts or {}
     if opts.complete then return Complete(eb, onPick, opts) end
-    return UI:Suggest(eb, function(text) return Matches(text, opts) end, function(m) onPick(m.item, m.value) end)
+    -- Each suggestion starts with its item's icon, from the game's built-in item data (no loading needed).
+    return UI:Suggest(eb, function(text)
+        local found = Matches(text, opts)
+        for _, m in ipairs(found) do m.label = UI.ItemIconText("item:" .. m.item) .. m.label end
+        return found
+    end, function(m) onPick(m.item, m.value) end)
 end
