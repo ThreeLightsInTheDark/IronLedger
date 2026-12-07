@@ -22,7 +22,7 @@ for i, c in ipairs(Session.CHOICES) do Session.RANK[c] = i end
 function Session.New(id, host, teamId, boss, eligible, items, opts)
     local s = {
         id = id, host = host, teamId = teamId, boss = boss, started = GetServerTime(), test = opts.test or nil,
-        eligible = {}, items = {}, lastServed = opts.lastServed or {},
+        eligible = {}, items = {}, lastServed = opts.lastServed or {}, remote = {},
     }
     for _, guid in ipairs(eligible) do s.eligible[guid] = true end
     for n, link in ipairs(items) do
@@ -95,7 +95,8 @@ end
 Seats the council for an item (policy section 4). ctx:
   holders   = { { guid, kind = "officer" | "rep" } }  the team's seat holders
   subs      = { guid, ... }                           the substitute pool
-  available = function(guid) -> bool                  online with the addon (and in the raid if required)
+  available = function(guid, kind) -> bool            kind "holder" or "sub": online with the addon, and in the
+                                                      group when that kind must be (holders always must)
 A holder who is interested, or not available, is replaced by the pool member who served least recently, is
 available, isn't interested and isn't already seated. Returns the number of voters.
 ]]
@@ -108,7 +109,7 @@ function Session.Seat(s, n, ctx)
             item.seats[h.guid] = h.kind
             item.recused[h.guid] = true
             need = need + 1
-        elseif ctx.available(h.guid) then
+        elseif ctx.available(h.guid, "holder") then
             item.seats[h.guid] = h.kind
         else
             item.replaced[h.guid] = true
@@ -117,7 +118,7 @@ function Session.Seat(s, n, ctx)
     end
     local pool = {}
     for _, guid in ipairs(ctx.subs) do
-        if not item.seats[guid] and not Session.Interested(item, guid) and ctx.available(guid) then
+        if not item.seats[guid] and not Session.Interested(item, guid) and ctx.available(guid, "sub") then
             pool[#pool + 1] = guid
         end
     end
@@ -139,7 +140,7 @@ function Session.SeatOne(s, n, ctx)
     local item = s.items[n]
     local best
     for _, guid in ipairs(ctx.subs) do
-        if not item.seats[guid] and not Session.Interested(item, guid) and ctx.available(guid) then
+        if not item.seats[guid] and not Session.Interested(item, guid) and ctx.available(guid, "sub") then
             if not best or (s.lastServed[guid] or 0) < (s.lastServed[best] or 0) then best = guid end
         end
     end

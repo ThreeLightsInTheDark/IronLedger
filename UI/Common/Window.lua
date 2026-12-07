@@ -20,6 +20,7 @@ local GROUPS = {
     { "groups", L["Groups"], "Ability_DualWield" },
     { "raids", L["Raids"], "INV_Misc_Head_Dragon_Black" },
     { "loot", L["Loot"], "INV_Misc_Bag_10_Blue" },
+    { "crafting", L["Guild Professions"], "INV_Hammer_20" },
     { "economy", L["Economy"], "INV_Misc_Coin_02" },
     { "admin", L["Admin"], "INV_Misc_Gear_01" },
 }
@@ -35,7 +36,8 @@ local PAGE_ICONS = {
     assignments = "INV_Scroll_03", readiness = "INV_Potion_54", consumables = "INV_Misc_Food_15", attunements = "INV_Misc_Key_14",
     council = "INV_Misc_Bag_10", wishlists = "INV_Scroll_05", history = "INV_Misc_Book_09",
     itemrules = "INV_Misc_Note_06", rotation = "Achievement_Reputation_01", audit = "INV_Misc_Spyglass_02",
-    crafting = "Trade_BlackSmithing", professions = "Trade_Engineering", fifty = "INV_Misc_Coin_17",
+    crafting = "Trade_BlackSmithing", professions = "Trade_Engineering", recipes = "INV_Scroll_06",
+    mycrafting = "INV_Misc_Note_02", fifty = "INV_Misc_Coin_17",
     bank = "Achievement_GuildPerk_MobileBanking",
     permissions = "INV_Misc_Key_03", export = "INV_Misc_Note_03", debug = "INV_Gizmo_02",
 }

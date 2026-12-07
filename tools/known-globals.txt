@@ -40,6 +40,7 @@ C_UnitAuras
 CanEditPublicNote
 ChatFontNormal
 ChatFrameUtil
+ChatFrame_AddMessageEventFilter
 ClearCursor
 ClearOverrideBindings
 ClickSendMailItemButton
@@ -52,6 +53,7 @@ DEFAULT_CHAT_FRAME
 DoReadyCheck
 DressUpFrame
 DressUpLink
+ERR_CHAT_PLAYER_NOT_FOUND_S
 EllesmereUI
 EllesmereUIDB
 Enum

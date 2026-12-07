@@ -220,13 +220,28 @@ test("dialogs, forms, menus, lists and suggestions build and run", function(w)
     eb:SetText("ab")
     w:Advance(1)
 
+    local voted
     local list = UI:List(UIParent, { rowHeight = 20, columns = {
         { title = "Name", width = 120, get = function(item) return item.name end },
         { title = "Count", width = 60, get = function(item) return item.n end },
+        { title = "", width = 70, button = function(item)
+            if item.n == 2 then return nil end
+            return item.on and "Voted" or "Vote", true, item.on
+        end, onClick = function(item) voted = item.name end },
     } })
     list:SetSize(300, 200)
-    list:SetRows({ { name = "One", n = 1 }, { name = "Two", n = 2 } })
+    list:SetRows({ { name = "One", n = 1, on = true }, { name = "Two", n = 2 } })
     falsy(picked, "nothing picked without a click")
+    -- The stub doesn't size frames from their anchors: give the rows the list's width.
+    for _, row in ipairs(list.rows) do row:SetWidth(280) end
+    list:Refresh()
+    local b1, b2 = list.rows[1].buttons[3], list.rows[2].buttons[3]
+    truthy(b1:IsShown(), "a row with a label has its button")
+    eq(b1.text:GetText(), "Voted", "button label")
+    truthy(b1.selected, "selected look")
+    falsy(b2:IsShown(), "a row without a label has none")
+    b1:Click()
+    eq(voted, "One", "the button's click gets its row")
 end)
 
 -- The consumables builder and the readiness grid with data behind them: a profile with slots and items, a report,

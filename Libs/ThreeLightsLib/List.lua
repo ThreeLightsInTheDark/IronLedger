@@ -11,12 +11,22 @@ local UI = ns.UI
 --   UI.ItemIconText in the text);
 --   portrait = function(row) -> texture, dot } }. portrait draws a 16 pixel picture before the cell's text (a class
 --   icon, say), with a small status dot on its lower-right corner when dot is a color { r, g, b }.
+-- A button column: col.button = function(row) -> label, active, selected draws a button in the cell instead of text
+--   (label nil: no button in that row; active false: grayed out; selected: the skin's chosen look), and
+--   col.onClick(row, mouseButton) runs when it is clicked. It needs no get and is never sortable.
 -- opts.onClick(row, mouseButton), opts.rowHeight, opts.selectable (highlight the clicked row)
 -- opts.sortable: clicking a column title sorts by it, again sorts the other way, a third time goes back to the order
 --   SetRows was given. Shift-click adds a column as a tie-breaker (again flips it, a third time drops it); each sorted
 --   column shows its arrow, and its place in the order when there is more than one. A column sorts by col.sort(row) when it has one (a number or a string; give one for dates,
 --   money, ranks), else by its text: a number when the text starts with one, otherwise the text ignoring case and
 --   color codes. col.sort = false leaves a column unsortable. Rows with no value ("" or "-") go last either way.
+-- Group headings: a row with libHeader (its text) is a heading over the rows after it, up to the next heading. It
+--   spans the row in the accent color with - or + and its row count, and a click collapses or opens its group (rows
+--   sort within their group). libKey names the group for its collapsed state (default: the text); opts.collapsed is
+--   the table that state is kept in ([key] = true), so an addon can save it (list.collapsed may be swapped for
+--   another table before SetRows); opts.onToggle(key, collapsed). libLevel = 2 makes a smaller heading inside the
+--   level 1 heading above it, indented: collapsing a level 1 heading hides its level 2 headings too, and its count
+--   is every row under it.
 ---------------------------------------------------------------------------
 -- An item's icon as text, with a space after it, or "" when link is not an item link. From the game's built-in item
 -- data, so it shows before the item itself has loaded.
@@ -76,7 +86,8 @@ function UI:List(parent, opts)
     local list = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     list.libRowMenus = true  -- menus opened for its rows open at the mouse (UI:OpenMenu)
     UI:Skin(list, "panel")
-    list.rows, list.data, list.source, list.columns = {}, {}, {}, opts.columns
+    list.rows, list.data, list.view, list.source, list.columns = {}, {}, {}, {}, opts.columns
+    list.collapsed = opts.collapsed or {}
     list.header = CreateFrame("Frame", nil, list)
     list.header:SetPoint("TOPLEFT", 4, -2)
     list.header:SetPoint("TOPRIGHT", -UI:BarGutter(), -2)
@@ -125,6 +136,13 @@ function UI:List(parent, opts)
                 pic.icon:SetPoint("LEFT", container, "LEFT", x, 0)
                 pic.shown = shown
             end
+            local btn = container.buttons and container.buttons[i]
+            if btn then
+                btn:ClearAllPoints()
+                btn:SetPoint("LEFT", container, "LEFT", x, 0)
+                btn:SetWidth(width - 6)
+                btn.libFits = shown
+            end
             x = x + width
         end
     end
@@ -161,7 +179,7 @@ function UI:List(parent, opts)
         fs:SetWordWrap(false)
         fs:SetText(col.title or "")
         list.headerCells[i] = fs
-        if opts.sortable and col.sort ~= false and (col.title or "") ~= "" then
+        if opts.sortable and col.sort ~= false and not col.button and (col.title or "") ~= "" then
             -- The client's own sort arrow, cut the way its sort buttons cut it (9 of 16 wide).
             -- The art points down, so ascending (A first) draws it flipped to point up.
             local arrow = list.header:CreateTexture(nil, "ARTWORK")
@@ -290,7 +308,7 @@ function UI:List(parent, opts)
     -- is cut off shows its full text (above the list's own tooltip, if any); anywhere else the list's tooltip.
     -- Returns a key that changes when the tooltip should, the cell index, and the link.
     local function Target(row)
-        if not row.item then return "none" end
+        if not row.item or row.item.libHeader then return "none" end
         local i = CellUnderMouse(row)
         local link = LinkCell(row, i)
         if link then return "link" .. i, i, link end
@@ -367,9 +385,15 @@ function UI:List(parent, opts)
         row.sel = row:CreateTexture(nil, "BACKGROUND")
         row.sel:SetAllPoints()
         row.sel:Hide()
-        row.cells, row.pics = {}, {}
+        row.cells, row.pics, row.buttons = {}, {}, {}
         for c = 1, #list.columns do
-            if list.columns[c].portrait then row.pics[c] = MakePortrait(row) end
+            local col = list.columns[c]
+            if col.portrait then row.pics[c] = MakePortrait(row) end
+            if col.button then
+                row.buttons[c] = UI:Button(row, "", 60, rowH - 4, function(_, button)
+                    if row.item then col.onClick(row.item, button) end
+                end)
+            end
             local cell = UI:Text(row, "normal")
             -- Rows taller than one line (rowHeight 30 and up) show as many lines as fit, for "title\ndetail" cells.
             if rowH >= 30 then
@@ -382,9 +406,20 @@ function UI:List(parent, opts)
             end
             row.cells[c] = cell
         end
+        row.headText = UI:Text(row, "normal")
+        row.headText:SetPoint("RIGHT", -4, 0)
+        row.headText:SetWordWrap(false)
         Layout(row.cells, row)
         row:SetScript("OnClick", function(s, button)
             if not s.item then return end
+            if s.item.libHeader then
+                local key = s.item.libKey or s.item.libHeader
+                list.collapsed[key] = not list.collapsed[key] or nil
+                if opts.onToggle then opts.onToggle(key, list.collapsed[key] == true) end
+                list:BuildView()
+                list:Refresh()
+                return
+            end
             if opts.selectable then
                 list.selected = s.item
                 list:Refresh()
@@ -399,9 +434,9 @@ function UI:List(parent, opts)
 
     function list:Refresh()
         local shown = math.max(1, math.floor((self:GetHeight() - 24) / rowH))
-        self.offset = math.max(0, math.min(self.offset, #self.data - shown))
+        self.offset = math.max(0, math.min(self.offset, #self.view - shown))
         local offset = self.offset
-        self.bar:Update(offset, #self.data, shown)
+        self.bar:Update(offset, #self.view, shown)
         Layout(self.headerCells, self.header)
         local a = UI:GetAccent()  -- read each time, so a skin change shows on the next refresh
         for i, fs in ipairs(self.headerCells) do
@@ -429,14 +464,40 @@ function UI:List(parent, opts)
         for i = 1, math.max(shown, #self.rows) do
             local row = self.rows[i] or (i <= shown and MakeRow(i))
             if row then
-                local item = i <= shown and self.data[offset + i]
+                local item = i <= shown and self.view[offset + i]
                 row.item = item or nil
-                if item then
+                local head = item and item.libHeader
+                row.headText:SetShown(head and true or false)
+                if head then
+                    local key = item.libKey or head
+                    row.headText:SetPoint("LEFT", 6 + ((item.libLevel or 1) - 1) * 16, 0)
+                    row.headText:SetText((self.collapsed[key] and "+ " or "- ") .. head
+                        .. UI.Color("dim", " (" .. (self.counts[item] or 0) .. ")"))
+                    row.headText:SetTextColor(a[1], a[2], a[3])
+                    for c in ipairs(self.columns) do
+                        row.cells[c]:Hide()
+                        if row.pics[c] then SetPortrait(row.pics[c], nil) end
+                        if row.buttons[c] then row.buttons[c]:Hide() end
+                    end
+                    row.sel:Hide()
+                    row:Show()
+                    if row:GetScript("OnUpdate") then ShowTip(row) end
+                elseif item then
                     Layout(row.cells, row)
                     for c, col in ipairs(self.columns) do
-                        local text, r, g, b = col.get(item)
-                        row.cells[c]:SetText(ItemIcon(col, item) .. (text or ""))
-                        row.cells[c]:SetTextColor(r or 1, g or 1, b or 1)
+                        local btn = row.buttons[c]
+                        if btn then
+                            local label, active, selected = col.button(item)
+                            row.cells[c]:SetText("")
+                            btn:SetShown(label ~= nil and btn.libFits)
+                            btn:SetLabel(label or "")
+                            btn:SetActive(active ~= false)
+                            btn:SetSelected(selected)
+                        else
+                            local text, r, g, b = col.get(item)
+                            row.cells[c]:SetText(ItemIcon(col, item) .. (text or ""))
+                            row.cells[c]:SetTextColor(r or 1, g or 1, b or 1)
+                        end
                         if row.pics[c] then SetPortrait(row.pics[c], col.portrait(item)) end
                     end
                     row.sel:SetColorTexture(a[1], a[2], a[3], 0.18)
@@ -448,26 +509,60 @@ function UI:List(parent, opts)
                 end
             end
         end
-        empty:SetShown(#self.data == 0)
+        empty:SetShown(#self.view == 0)
     end
 
-    -- Sorts self.source into self.data by the chosen columns, or keeps the given order when none is chosen.
+    -- The rows shown (self.view): self.data without the rows of collapsed groups, and each heading's row count.
+    function list:BuildView()
+        local view, counts, top, sub = {}, {}, nil, nil
+        local function Closed(h) return h and self.collapsed[h.libKey or h.libHeader] end
+        for _, item in ipairs(self.data) do
+            if item.libHeader then
+                counts[item] = 0
+                if (item.libLevel or 1) >= 2 then
+                    sub = item
+                    if not Closed(top) then view[#view + 1] = item end
+                else
+                    top, sub = item, nil
+                    view[#view + 1] = item
+                end
+            else
+                if top then counts[top] = counts[top] + 1 end
+                if sub then counts[sub] = counts[sub] + 1 end
+                if not Closed(top) and not Closed(sub) then view[#view + 1] = item end
+            end
+        end
+        self.view, self.counts = view, counts
+    end
+
+    -- Sorts self.source into self.data by the chosen columns, or keeps the given order when none is chosen. Rows sort
+    -- within their group; headings stay where they were given.
     local function ApplySort(self)
         local src, sorts = self.source, self.sorts
         if #sorts == 0 then
             self.data = src
+            self:BuildView()
             return
         end
-        local keyed = {}
-        for pos, item in ipairs(src) do
-            local keys = {}
-            for k, sort in ipairs(sorts) do keys[k] = SortKey(self.columns[sort.col], item) end
-            keyed[pos] = { item = item, pos = pos, keys = keys }
+        local out, keyed = {}, {}
+        local function Flush()
+            table.sort(keyed, function(a, b) return Before(a, b, sorts) end)
+            for _, k in ipairs(keyed) do out[#out + 1] = k.item end
+            keyed = {}
         end
-        table.sort(keyed, function(a, b) return Before(a, b, sorts) end)
-        local out = {}
-        for i, k in ipairs(keyed) do out[i] = k.item end
+        for pos, item in ipairs(src) do
+            if item.libHeader then
+                Flush()
+                out[#out + 1] = item
+            else
+                local keys = {}
+                for k, sort in ipairs(sorts) do keys[k] = SortKey(self.columns[sort.col], item) end
+                keyed[#keyed + 1] = { item = item, pos = pos, keys = keys }
+            end
+        end
+        Flush()
         self.data = out
+        self:BuildView()
     end
 
     -- Clicking column i's title: ascending, then descending, then the given order. add (Shift-click): the column joins

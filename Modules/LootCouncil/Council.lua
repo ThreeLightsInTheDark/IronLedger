@@ -5,6 +5,10 @@ One host (the Master Looter's client) holds the only authoritative copy of a ses
 Everyone else sends requests to the host and shows what it sends back. Votes, tallies and candidate tables go by
 whisper to the item's seated voters only; raiders see their own response and the result.
 
+Seat holders must be in the group to vote. Substitutes may vote from outside it unless lcSubsInRaid is on: a seated
+voter outside the group gets the session's items with their seat and from then on everything the raid channel
+carries, by whisper (s.remote).
+
 Who may host: lc.ml holders for any team, and a team's Master Looter for that team (Modules/Teams.lua); Council:CanHost.
 The host journals the session in local state, so it survives /reload. Others in the raid who may host the session's
 team are standbys: they receive a snapshot after each change and can take over if the host leaves.
@@ -94,14 +98,21 @@ end
 local function Session() return state and state.session end
 local function View() return state and state.view end
 
--- Online with a working addon (heard from recently), and in the raid when required.
+-- Online with a working addon (heard from recently).
 local function Available(guid)
     local s = Session()
     if s and s.test then return true end
     if guid == Me() then return true end
     local peer = IL.Comm.peers[guid]
-    if not IL.Roster:IsOnline(guid) or not peer or GetTime() - peer.lastHeard > 900 then return false end
-    return not Settings:Get("lcSubsInRaid") or Council:InRaid(guid)
+    return IL.Roster:IsOnline(guid) and peer ~= nil and GetTime() - peer.lastHeard <= 900
+end
+
+-- Whether guid can take a seat of this kind ("holder" or "sub"): available, and in the group for a seat holder, or
+-- for a substitute when lcSubsInRaid is on.
+local function SeatAvailable(guid, kind)
+    if not Available(guid) then return false end
+    if kind == "holder" or Settings:Get("lcSubsInRaid") then return Council:InRaid(guid) end
+    return true
 end
 
 -- When each substitute last served, from the loot records.
@@ -139,6 +150,7 @@ local function ToRaid(msgType, p)
         return
     end
     IL.Comm:Raid(msgType, p, "ALERT")
+    for guid in pairs(s and s.remote or {}) do IL.Comm:Whisper(guid, msgType, p, "ALERT") end
 end
 
 local function ToHost(msgType, p)
@@ -172,7 +184,7 @@ local function Context(s)
     if s.test then
         return { holders = s.testCtx.holders, subs = s.testCtx.subs, available = function() return true end }
     end
-    return { holders = IL.Teams:Seats(s.teamId), subs = IL.Teams:Substitutes(s.teamId), available = Available }
+    return { holders = IL.Teams:Seats(s.teamId), subs = IL.Teams:Substitutes(s.teamId), available = SeatAvailable }
 end
 
 local function StatePayload(s, item)
@@ -183,6 +195,21 @@ end
 
 local function SendState(s, item)
     ToRaid("LC_STATE", StatePayload(s, item))
+end
+
+-- A voter or Final Authority outside the group has no view of the session: the first message to them also carries the
+-- session's items and states (p.items), and they join s.remote. Returns p.
+local function AddRemote(s, guid, p)
+    if s.test or s.remote[guid] or guid == Me() or Council:InRaid(guid) then return p end
+    s.remote[guid] = true
+    p.team, p.boss, p.items = s.teamId, s.boss, {}
+    for i, it in ipairs(s.items) do p.items[i] = { link = it.link, state = it.state, winner = it.winner } end
+    return p
+end
+
+-- Tells a seated voter their role for an item.
+local function SendSeat(s, item, guid, role)
+    ToPlayer(guid, "LC_SEAT", AddRemote(s, guid, { sid = s.id, n = item.n, role = role }))
 end
 
 -- The candidate table for an item, to its voters and the host.
@@ -219,9 +246,7 @@ local function EndResponses(s, item)
         local mode = Settings:Get("lcTooFewVoters")
         if mode == "majority" and voters > 0 then item.majority = true else item.tooFew = true end
     end
-    for guid in pairs(item.seats) do
-        ToPlayer(guid, "LC_SEAT", { sid = s.id, n = item.n, role = item.recused[guid] and "recused" or "voter" })
-    end
+    for guid in pairs(item.seats) do SendSeat(s, item, guid, item.recused[guid] and "recused" or "voter") end
     SendState(s, item)
     SendCandidates(s, item)
     Changed()
@@ -315,8 +340,10 @@ function Council:Escalate(n, explanation)
         local r = item.responses[guid]
         cands[#cands + 1] = { guid = guid, choice = r.choice, cat = r.cat, bis = r.bis, note = r.note, eq = r.eq }
     end
-    ToPlayer(target, "LC_ESC", { sid = s.id, team = s.teamId, n = n, link = item.link, cands = cands, votes = item.votes,
-        explanation = explanation, boss = s.boss })
+    local p = AddRemote(s, target, { sid = s.id, n = n, link = item.link, cands = cands, votes = item.votes,
+        explanation = explanation })
+    p.team, p.boss = s.teamId, s.boss
+    ToPlayer(target, "LC_ESC", p)
     SendState(s, item)
     SendCandidates(s, item)
     Changed()
@@ -428,9 +455,9 @@ hostHandlers.LC_RESP = function(p, sender)
     if result == "late" then
         if item.seats[sender] and not item.recused[sender] and p.choice ~= "pass" then
             S.Recuse(s, p.n, sender)
-            ToPlayer(sender, "LC_SEAT", { sid = s.id, n = p.n, role = "recused" })
+            SendSeat(s, item, sender, "recused")
             local sub = S.SeatOne(s, p.n, Context(s))
-            if sub then ToPlayer(sub, "LC_SEAT", { sid = s.id, n = p.n, role = "voter" }) end
+            if sub then SendSeat(s, item, sub, "voter") end
         end
         SendCandidates(s, item)
     end
@@ -511,6 +538,17 @@ clientHandlers.LC_GOT = function(p, sender)
 end
 
 clientHandlers.LC_SEAT = function(p, sender)
+    -- A substitute outside the group: the seat brings the session's items. It doesn't replace a session running in
+    -- this player's own group.
+    local v = View()
+    if type(p.items) == "table" and (not v or v.sid ~= p.sid) and (not v or v.closed or v.remote or not IsInGroup())
+        and Council:CanHost(sender, p.team) then
+        v = { sid = p.sid, host = sender, team = p.team, boss = p.boss, items = {}, eligible = {}, remote = true }
+        for n, it in ipairs(p.items) do
+            v.items[n] = { n = n, link = it.link, state = it.state, winner = it.winner }
+        end
+        state.view = v
+    end
     if not FromHost(sender, p) then return end
     local item = ViewItem(p)
     if not item then return end
@@ -542,6 +580,9 @@ clientHandlers.LC_ESC = function(p, sender)
     local v = View()
     if (not v or v.sid ~= p.sid) and (sender == Me() or Council:CanHost(sender, p.team)) then
         v = { sid = p.sid, host = sender, team = p.team, boss = p.boss, items = {}, eligible = {}, remote = true }
+        for n, it in ipairs(type(p.items) == "table" and p.items or {}) do
+            v.items[n] = { n = n, link = it.link, state = it.state, winner = it.winner }
+        end
         state.view = v
     end
     if not FromHost(sender, p) then return end
@@ -572,8 +613,9 @@ end
 clientHandlers.LC_TAKEOVER = function(p, sender)
     local v = View()
     if not v or p.sid ~= v.sid or sender == v.host then return end
-    if not Council:CanHost(sender, v.team) or not Council:InRaid(sender) then return end
-    if IL.Roster:IsOnline(v.host) and Council:InRaid(v.host) then return end
+    -- A voter outside the group can't see who is in it: only the new host's right to host is checked.
+    if not Council:CanHost(sender, v.team) or not (v.remote or Council:InRaid(sender)) then return end
+    if not v.remote and IL.Roster:IsOnline(v.host) and Council:InRaid(v.host) then return end
     v.host = sender
     IL:Changed("lc")
 end

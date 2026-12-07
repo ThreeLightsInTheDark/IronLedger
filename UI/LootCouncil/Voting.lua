@@ -81,9 +81,18 @@ local function Columns()
     cols[#cols + 1] = { title = L["Note"], width = 0, get = function(c) return c.note or "", unpack(UI.colors.light) end }
     cols[#cols + 1] = { title = L["Votes"], width = 50, get = function(c)
         local n = VotesFor(c.guid)
+        return n > 0 and tostring(n) or "", unpack(UI.colors.gold)
+    end }
+    -- Voters vote with this button; the candidate they voted for this round shows Voted.
+    cols[#cols + 1] = { title = "", width = 70, button = function(c)
         local item = ViewItem()
-        local mine = item and item.myVote and item.cands and item.myVote.round == item.cands.round and item.myVote.cand == c.guid
-        return (n > 0 and tostring(n) or "") .. (mine and " " .. UI:AccentCode() .. "<|r" or ""), unpack(UI.colors.gold)
+        if not item or item.seat ~= "voter" or not item.cands or item.cands.state ~= "voting" then return nil end
+        local mine = item.myVote and item.myVote.round == item.cands.round and item.myVote.cand == c.guid
+        return mine and L["Voted"] or L["Vote"], true, mine
+    end, onClick = function(c)
+        local item = ViewItem()
+        if item then LC:Vote(item.n, c.guid) end
+        IL:Changed("lc")
     end }
     return cols
 end
@@ -91,14 +100,12 @@ end
 local function OnCandidateClick(c)
     local item = ViewItem()
     if not item then return end
+    -- The Final Authority decides with a click on a row; voters use the Vote button.
     local _, authority = Cands()
-    if authority then
-        UI:Prompt(L["Final Authority Award"], format(L["Award to %s as Final Authority. Reason:"], IL.Roster:Name(c.guid)), "", function(reason)
-            LC:AuthorityDecide(item.n, c.guid, reason)
-        end)
-        return
-    end
-    if item.seat == "voter" and item.cands and item.cands.state == "voting" then LC:Vote(item.n, c.guid) end
+    if not authority then return end
+    UI:Prompt(L["Final Authority Award"], format(L["Award to %s as Final Authority. Reason:"], IL.Roster:Name(c.guid)), "", function(reason)
+        LC:AuthorityDecide(item.n, c.guid, reason)
+    end)
 end
 
 ---------------------------------------------------------------------------
@@ -232,8 +239,6 @@ local function Create()
             for _, o in ipairs(won.others) do
                 tt:AddLine(format(L["Won %d this tier on %s"], o.n, IL.Teams:Name(o.team)), unpack(UI.colors.light))
             end
-            local item = ViewItem()
-            if item and item.seat == "voter" then tt:AddLine(L["Click to vote for this candidate."], 0.6, 0.8, 1) end
             return true
         end })
     win.cands:SetPoint("TOPLEFT", win.items, "TOPRIGHT", 8, 0)

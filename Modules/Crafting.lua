@@ -1,5 +1,6 @@
 --[[
-Guild crafting orders (spec 3.8). A member posts an order: item, quantity, who supplies the materials (requester,
+Guild crafting orders (spec 3.8). A member posts an order: item (or, for a recipe that makes none, such as an
+enchant, the recipe), quantity, who supplies the materials (requester,
 crafter or mixed), an optional tip and deadline. Crafters who know the recipe see it and can claim it.
 
 One kind of writer per dataset:
@@ -19,12 +20,13 @@ Crafting.STATUS = { open = L["Open"], claimed = L["Claimed"], crafted = L["Craft
     done = L["Received"], cancelled = L["Cancelled"] }
 
 function Crafting:OnInit()
-    -- id = new id; d = { item, link, qty, mats, tip, deadline, note, state = "open" | "cancelled" | "received" }
+    -- id = new id; d = { item, recipe, link, qty, mats, tip, deadline, note, state = "open" | "cancelled" | "received" }
+    -- An order names an item, or a recipe (its spell ID) for one that makes no item; link is the item's or the spell's.
     IL.Sync:RegisterDataset("craftOrders", {
         class = "member", retention = IL.Settings:Get("retentionDays") * 86400,
         validate = function(rec)
             local d = rec.d
-            return type(d.item) == "number" and type(d.qty) == "number" and d.qty >= 1 and d.qty <= 1000
+            return (type(d.item) == "number" or type(d.recipe) == "number") and type(d.qty) == "number" and d.qty >= 1 and d.qty <= 1000
                 and Crafting.MATS[d.mats] ~= nil and (d.tip == nil or type(d.tip) == "number")
                 and (d.note == nil or #d.note <= 200)
         end,
@@ -37,8 +39,9 @@ function Crafting:OnInit()
                 and (rec.d.status == "claimed" or rec.d.status == "crafted" or rec.d.status == "delivered" or rec.d.status == "released")
         end,
     })
-    -- id = char GUID; d = { off = true, hidden = { [itemID] = true }, fees = { [itemID] = copper }, defaultFee = copper }
-    -- A recipe's own fee overrides the default; 0 makes that recipe free.
+    -- id = char GUID; d = { off = true, hidden = { [key] = true }, fees = { [key] = copper }, defaultFee = copper }
+    -- key: Crafting.Key (the item ID, or minus the recipe's spell ID for a recipe that makes no item). A recipe's own
+    -- fee overrides the default; 0 makes that recipe free.
     IL.Sync:RegisterDataset("craftPrefs", {
         class = "member",
         validate = function(rec) return type(rec.d.hidden) == "table" and type(rec.d.fees) == "table" end,
@@ -53,20 +56,31 @@ end
 ---------------------------------------------------------------------------
 -- Orders
 ---------------------------------------------------------------------------
-function Crafting:Post(itemID, link, qty, mats, tip, note, deadline)
+-- What a fee or a hidden recipe is kept under: the item it makes, or minus the recipe's spell ID when it makes none.
+function Crafting.Key(itemID, recipeID)
+    if itemID and itemID > 0 then return itemID end
+    return recipeID and -recipeID or nil
+end
+
+function Crafting.OrderKey(order) return Crafting.Key(order.d.item, order.d.recipe) end
+
+-- Posts an order for an item, or (itemID nil) for a recipe that makes no item.
+function Crafting:Post(itemID, recipeID, link, qty, mats, tip, note, deadline)
     local id = IL.Sync:NewId()
-    if IL.Sync:Put("craftOrders", id, { item = itemID, link = link, qty = qty, mats = mats, tip = tip, note = note,
-        deadline = deadline, state = "open" }) then
+    local item = itemID and itemID > 0 and itemID or nil
+    if IL.Sync:Put("craftOrders", id, { item = item, recipe = not item and recipeID or nil, link = link, qty = qty,
+        mats = mats, tip = tip, note = note, deadline = deadline, state = "open" }) then
         return id
     end
 end
 
--- The requester changes an order nobody has claimed yet: item, quantity, materials, tip, note.
-function Crafting:Edit(id, itemID, link, qty, mats, tip, note)
+-- The requester changes an order nobody has claimed yet: what it is for, quantity, materials, tip, note.
+function Crafting:Edit(id, itemID, recipeID, link, qty, mats, tip, note)
     local o = IL.Sync:Get("craftOrders", id)
     if not o or Crafting:Status(o) ~= "open" then return false end
     local d = IL.Util.Copy(o.d)
-    d.item, d.link, d.qty, d.mats, d.tip, d.note = itemID, link, qty, mats, tip, note
+    local item = itemID and itemID > 0 and itemID or nil
+    d.item, d.recipe, d.link, d.qty, d.mats, d.tip, d.note = item, not item and recipeID or nil, link, qty, mats, tip, note
     return IL.Sync:Put("craftOrders", id, d)
 end
 
@@ -129,10 +143,11 @@ function Crafting:SetPrefs(fn)
     return IL.Sync:Put("craftPrefs", IL.Roster.me, d)
 end
 
--- The crafter's fee for an item in copper, or nil for none: the recipe's own fee, else the default fee.
-function Crafting:Fee(char, itemID)
+-- The crafter's fee in copper for what key (Crafting.Key) names, or nil for none: the recipe's own fee, else the
+-- default fee.
+function Crafting:Fee(char, key)
     local prefs = Crafting:Prefs(char)
-    local fee = prefs.fees[itemID]
+    local fee = prefs.fees[key]
     if fee == nil then fee = prefs.defaultFee end
     return fee and fee > 0 and fee or nil
 end
@@ -140,9 +155,10 @@ end
 -- Crafters who know the recipe and take orders for it.
 function Crafting:Matches(order)
     local out = {}
-    for _, c in ipairs(IL.Professions:Crafters(order.d.item)) do
+    local key = Crafting.OrderKey(order)
+    for _, c in ipairs(IL.Professions:Crafters(order.d.item, order.d.recipe)) do
         local prefs = Crafting:Prefs(c.char)
-        if not prefs.off and not prefs.hidden[order.d.item] and not IL.Util.Contains(out, c.char) then
+        if not prefs.off and not prefs.hidden[key] and not IL.Util.Contains(out, c.char) then
             out[#out + 1] = c.char
         end
     end

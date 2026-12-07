@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.0-beta3
+
+### Changed
+- **Professions directory:** each recipe is listed once, however many guild members can make it, with how many can and how many of them are online. Recipes are grouped under the same headings as the game's profession window (Reagents, Bags, Cloaks…), which collapse with a click. Professions with many headings group them: Plate Armor and Mail Armor (Helmets, Pauldrons…), One-Handed and Two-Handed Weapons, Armor and Weapon Enchants, Stat Food and others. Groups start collapsed, so a profession opens as a short list, and the Category menu lists only the groups and the headings that stand alone. Picking a recipe shows its reagents for one craft and everyone who can make it, online first, with their skill and fee; Request This Craft opens a new crafting order for it. Someone Online Can Make It hides the rest. A search from the profession list finds recipes in every profession, grouped by profession.
+- **Guild Professions:** a new group in the main window's menu, with four pages. **Overview** lists every profession with its crafters and who is online; a click opens Recipes on it. **Recipes** is the recipe browser, with a profession menu at the top (your own professions first, and All Professions to search every one); it opens on the profession you looked at last. **Crafting Orders** moved here from Economy. **My Crafting** gathers your side of it: I'm Not Taking Orders Right Now (moved from Crafting Orders), your default fee, your professions with when they were recorded, and every recipe you know with its fee and whether you take orders for it; click one to change it.
+- **Crafting Orders, enchants:** a recipe that makes no item, such as an enchant, can be ordered too: Request This Craft on Recipes, or type its name in the New Order form. The order goes to everyone who knows the recipe, and crafters can give it its own fee or stop taking orders for it like any other recipe.
+- **Loot council window, voting:** each candidate has a Vote button for the council's voters. The candidate you voted for this round shows Voted, highlighted, so your vote is plain to see; click another candidate's Vote to change it. Clicking elsewhere on a row no longer votes (the Final Authority still decides with a click on the row).
+- **Crafting Orders:** an order's menu has See Who Can Make It, which opens Recipes on that recipe with its reagents and every crafter.
+
+### Fixed
+- **Loot council, substitutes outside the group:** a substitute who isn't in the group can now vote. Their council window opens with the session's items when they are seated, and follows the session until it ends. With Substitutes Must Be in the Raid switched on, only substitutes in the group are seated.
+- **Loot council, seat holders outside the group:** a council member who is online but not in the group no longer takes their seat, where they had no way to vote. A substitute takes it for each item.
+- **"No player named … is currently playing" in chat:** Iron Ledger no longer fills chat with this line when it was sending data to a guild member who had just logged off. The line is hidden for players the addon whispered in the last minute, and it stops sending to them until they are back. Lines for players you whisper yourself still show.
+- **Loot council, Final Authority outside the group:** the council window lists every item of the session, not only the escalated one, and shows the award and the end of the session.
+
 ## 0.1.0-beta2
 
 ### Added

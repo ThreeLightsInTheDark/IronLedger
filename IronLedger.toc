@@ -3,7 +3,7 @@
 ## Notes: Guild management for WoW: Forever: raid teams, signups, attendance, loot council, wishlists, crafting orders, 50/50 raffle and guild admin tools.
 ## Author: ThreeLights
 ## X-License: GPL-3.0-only
-## Version: 0.1.0-beta2
+## Version: 0.1.0-beta3
 ## Category: Guild
 ## IconTexture: Interface\AddOns\IronLedger\Media\icon
 ## SavedVariables: IronLedgerDB
@@ -33,6 +33,7 @@ Data\Items.lua
 Data\Loot.lua
 Data\Consumables.lua
 Data\Buffs.lua
+Data\Recipes.lua
 
 Modules\Alts.lua
 Modules\Teams.lua
@@ -96,6 +97,8 @@ UI\Panels\Audit.lua
 UI\Panels\Wishlists.lua
 UI\Panels\History.lua
 UI\Panels\Crafting.lua
+UI\Panels\Professions.lua
+UI\Panels\MyCrafting.lua
 UI\Panels\FiftyFifty.lua
 UI\Panels\Raid.lua
 UI\Panels\Consumables.lua

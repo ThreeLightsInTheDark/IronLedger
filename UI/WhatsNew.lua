@@ -9,6 +9,12 @@ local UI = IL.UI
 
 -- [version] = { { icon (in Interface\Icons), heading, text }, ... }. A version without an entry shows nothing.
 local NOTES = {
+    ["0.1.0-beta3"] = {
+        { "INV_Misc_Book_11", L["Guild Professions"], L["A new group in the menu: an overview of every profession and its crafters, a recipe browser grouped like the game's profession window with each recipe's reagents and who can make it, Crafting Orders, and My Crafting for your own fees and recipes."] },
+        { "INV_Misc_Coin_17", L["Order Any Craft"], L["Request This Craft on a recipe opens a crafting order for it, enchants included."] },
+        { "INV_Misc_Bag_10", L["Loot Council Voting"], L["Voters now have a Vote button on each candidate, and the one you voted for shows Voted. Substitutes outside the group can vote, council members who aren't in the group are replaced by a substitute, and the Final Authority sees the whole session."] },
+        { "INV_Misc_Note_03", L["Quieter Chat"], L["Chat no longer fills with the game's No Player Named lines when Iron Ledger was sending data to someone who just logged off."] },
+    },
     ["0.1.0-beta2"] = {
         { "INV_Misc_Food_15", L["Consumables Profiles"], L["Officers set what each class, role or talent tree should use and bring, as slots such as Flask, Food or Weapon Buff. Readiness shows your own profile, what you have and what is still missing, and reminds you at login on a raid day."] },
         { "Spell_Holy_WordFortitude", L["Buff Check"], L["Raid leaders read the whole group's class buffs and consumable buffs out of combat, see who is missing what in a table, and post it to the raid in one click."] },

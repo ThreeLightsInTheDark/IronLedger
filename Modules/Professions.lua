@@ -58,12 +58,13 @@ function Prof:RecipeName(recipeID, itemID)
     return name or ("#" .. recipeID)
 end
 
--- Characters who can make an item: { { char, recipe, prof } }, online first.
-function Prof:Crafters(itemID)
+-- Characters who can make an item, or (itemID nil) who know a recipe: { { char, recipe, prof } }, online first.
+function Prof:Crafters(itemID, recipeID)
     local out = {}
+    local item = itemID and itemID > 0 and itemID or nil
     IL.Sync:Each("recipes", function(rec)
         for recipe, out_id in pairs(rec.d.list) do
-            if out_id == itemID then out[#out + 1] = { char = rec.d.char, recipe = recipe, prof = rec.d.prof } end
+            if (item and out_id == item) or (not item and recipe == recipeID) then out[#out + 1] = { char = rec.d.char, recipe = recipe, prof = rec.d.prof } end
         end
     end)
     table.sort(out, function(a, b)
@@ -74,32 +75,89 @@ function Prof:Crafters(itemID)
     return out
 end
 
--- Search the directory by recipe or item name, or by player name. Returns { { char, prof, recipe, item, name } }.
--- prof limits it to one profession, and then an empty text lists all of that profession's recipes.
-function Prof:Search(text, limit, prof)
+-- A recipe's heading in its profession window: category ID (nil for Other), name and order (Other goes last), and
+-- the group over it (Plate Armor over Plate Helmets) when it has one: group key and the category's name inside it.
+function Prof:Category(recipeID)
+    local id = IL.RecipeCategory[recipeID]
+    local c = id and IL.RecipeCategories[id]
+    if not c then return nil, IL.L["Other"], math.huge end
+    return id, c[1], c[2], c[3], c[4]
+end
+
+-- The reagents of one craft: { { item, count, name } }. The name is the game's once the item has loaded, else the
+-- shipped one (Forever hides items a player hasn't found), else the item ID.
+function Prof:Reagents(recipeID)
+    local out, flat = {}, IL.RecipeReagents[recipeID]
+    if not flat then return out end
+    for i = 1, #flat, 2 do
+        local item = flat[i]
+        out[#out + 1] = { item = item, count = flat[i + 1],
+            name = C_Item.GetItemNameByID(item) or IL.ReagentNames[item] or ("#" .. item) }
+    end
+    return out
+end
+
+-- The directory's recipes, one row per recipe however many know it:
+-- { { recipe, item, name, prof, cat, catName, catOrder, group, short, crafters = { char }, online } }, by name. prof limits it to
+-- one profession, and then an empty text lists all of its recipes; without prof, text of at least two letters
+-- searches every profession. Text matches the recipe's name or a crafter's name (then only that crafter's recipes).
+function Prof:Recipes(text, prof)
     text = strlower(strtrim(text or ""))
     local out = {}
     if #text < 2 and not prof then return out end
     if #text < 2 then text = "" end
+    local byKey = {}
     IL.Sync:Each("recipes", function(rec)
         if prof and rec.d.prof ~= prof then return end
-        local player = strlower(IL.Roster:Name(rec.d.char))
+        local player = text ~= "" and strlower(IL.Roster:Name(rec.d.char)):find(text, 1, true)
         for recipe, itemID in pairs(rec.d.list) do
-            if #out >= (limit or 300) then return end
-            local name = Prof:RecipeName(recipe, itemID)
-            if text == "" or player:find(text, 1, true) or strlower(name):find(text, 1, true) then
-                out[#out + 1] = { char = rec.d.char, prof = rec.d.prof, recipe = recipe, item = itemID, name = name }
+            local key = rec.d.prof .. ":" .. recipe
+            local row = byKey[key]
+            if not row then
+                local cat, catName, catOrder, group, short = Prof:Category(recipe)
+                row = { recipe = recipe, item = itemID, name = Prof:RecipeName(recipe, itemID), prof = rec.d.prof,
+                    cat = cat, catName = catName, catOrder = catOrder, group = group, short = short, crafters = {},
+                    online = 0 }
+                byKey[key] = row
             end
+            if text == "" or player or strlower(row.name):find(text, 1, true) then
+                row.match = true
+            end
+            row.crafters[#row.crafters + 1] = rec.d.char
+            if IL.Roster:IsOnline(rec.d.char) then row.online = row.online + 1 end
+        end
+    end)
+    for _, row in pairs(byKey) do
+        if row.match then
+            row.match = nil
+            out[#out + 1] = row
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.name ~= b.name then return a.name < b.name end
+        return a.prof < b.prof
+    end)
+    return out
+end
+
+-- Everyone who knows a recipe of a profession: { { char, skill, max, scanned, online } }, online first, then by name.
+function Prof:RecipeCrafters(recipeID, prof)
+    local out = {}
+    IL.Sync:Each("recipes", function(rec)
+        if rec.d.prof == prof and rec.d.list[recipeID] then
+            out[#out + 1] = { char = rec.d.char, skill = rec.d.skill, max = rec.d.max, scanned = rec.d.scanned,
+                online = IL.Roster:IsOnline(rec.d.char) }
         end
     end)
     table.sort(out, function(a, b)
-        if a.name ~= b.name then return a.name < b.name end
+        if a.online ~= b.online then return a.online end
         return IL.Roster:Name(a.char) < IL.Roster:Name(b.char)
     end)
     return out
 end
 
--- Items the guild can craft whose name matches typed text, for suggestions: { { item, name, crafters } }, names that
+-- Items the guild can craft whose name matches typed text, for suggestions: { { item, recipe, name, crafters } }
+-- (a recipe that makes no item, such as an enchant, has recipe and no item), names that
 -- start with the text first, then names that contain it, alphabetical within each, ignoring case. The name is the
 -- item's once the game has loaded it, otherwise the recipe's (always available locally), so no item list is needed.
 function Prof:Products(text, max)
@@ -109,22 +167,25 @@ function Prof:Products(text, max)
     local byItem = {}
     IL.Sync:Each("recipes", function(rec)
         for recipe, itemID in pairs(rec.d.list) do
-            if itemID > 0 then
-                local e = byItem[itemID]
-                if not e then
+            local key = itemID > 0 and itemID or -recipe
+            local e = byItem[key]
+            if not e then
+                if itemID > 0 then
                     e = { item = itemID, name = C_Item.GetItemNameByID(itemID) or Prof:RecipeName(recipe, itemID),
                         chars = {} }
-                    byItem[itemID] = e
+                else
+                    e = { recipe = recipe, name = Prof:RecipeName(recipe), chars = {} }
                 end
-                e.chars[rec.d.char] = true
+                byItem[key] = e
             end
+            e.chars[rec.d.char] = true
         end
     end)
     local starts, contains = {}, {}
     for _, e in pairs(byItem) do
         local at = strlower(e.name):find(text, 1, true)
         if at then
-            local row = { item = e.item, name = e.name, crafters = IL.Util.Count(e.chars) }
+            local row = { item = e.item, recipe = e.recipe, name = e.name, crafters = IL.Util.Count(e.chars) }
             if at == 1 then starts[#starts + 1] = row else contains[#contains + 1] = row end
         end
     end
@@ -163,6 +224,22 @@ function Prof:Overview()
             online = online }
     end
     table.sort(out, function(a, b) return a.prof < b.prof end)
+    return out
+end
+
+-- One character's recipes: { { recipe, item, name, prof } }, by name.
+function Prof:CharRecipes(char)
+    local out = {}
+    IL.Sync:Each("recipes", function(rec)
+        if rec.d.char ~= char then return end
+        for recipe, itemID in pairs(rec.d.list) do
+            out[#out + 1] = { recipe = recipe, item = itemID, name = Prof:RecipeName(recipe, itemID), prof = rec.d.prof }
+        end
+    end)
+    table.sort(out, function(a, b)
+        if a.name ~= b.name then return a.name < b.name end
+        return a.prof < b.prof
+    end)
     return out
 end
 

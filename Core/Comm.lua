@@ -7,6 +7,11 @@ can be secret values. Outgoing messages are queued while locked and sent in orde
 are dropped without being touched.
 
 Comm._transport is the only function that hands text to AceComm. The offline tests replace it with an in-memory bus.
+
+Undeliverable whispers: the guild roster refreshes about once a minute, so a member who just logged off can still be
+listed online, and every piece of a whisper to them makes the game print "No player named 'X' is currently playing."
+That line is hidden when it names someone we whispered in the last NOT_PLAYING_WAIT seconds, and they get no more
+whispers (Comm.gone) until we hear from them again.
 ]]
 local _, IL = ...
 local L = IL.L
@@ -22,6 +27,10 @@ local flushQueued = false
 local warnedNewer = false
 
 Comm.peers = {} -- guid -> { name, version, lastHeard }: everyone heard from this session
+Comm.gone = {}  -- name -> true: the game said they aren't playing; cleared when we hear from them
+
+local NOT_PLAYING_WAIT = 60
+local whispered = {} -- name -> GetTime() of the last whisper handed to AceComm
 Comm.stats = { sent = 0, received = 0, dropped = 0, queued = 0 }
 Comm.logTraffic = false
 Comm.prefix = "IronLedger" -- "IronLedgerSbx" in a sandbox (Core/Roster.lua), set in OnInit
@@ -43,6 +52,11 @@ local function SendNow(item)
     if channel == "RAID" and not IsInRaid() then
         if not IsInGroup() then return end
         channel = "PARTY"
+    end
+    if channel == "WHISPER" then
+        -- Queued during lockdown for someone who has since gone.
+        if Comm.gone[target] then return end
+        whispered[target] = GetTime()
     end
     Comm.stats.sent = Comm.stats.sent + 1
     Comm._transport(text, channel, target, prio)
@@ -82,7 +96,7 @@ end
 -- Whispers only go to guild members the roster shows online: a whisper to an offline player prints an error.
 function Comm:Whisper(guid, msgType, payload, prio)
     local entry = IL.Roster:Get(guid)
-    if not entry or not entry.online or guid == IL.Roster.me then return false end
+    if not entry or not entry.online or Comm.gone[entry.name] or guid == IL.Roster.me then return false end
     Comm:Send(msgType, payload, "WHISPER", entry.name, prio)
     return true
 end
@@ -136,6 +150,7 @@ function Comm._Receive(text, channel, sender)
         Comm.peers[entry.guid] = peer
     end
     peer.name, peer.lastHeard = entry.name, GetTime()
+    Comm.gone[entry.name] = nil
     if Comm.logTraffic then IL:Log("comm", "< %s %s %s", msg.t, channel, entry.name) end
     local fn = handlers[msg.t]
     if fn then fn(type(msg.p) == "table" and msg.p or {}, entry.guid, entry.name, channel) end
@@ -150,6 +165,18 @@ local function Replay()
     end
 end
 
+-- The name in the game's "No player named 'X' is currently playing." when we whispered X in the last
+-- NOT_PLAYING_WAIT seconds; nil for any other line, and for a player the user whispered themselves.
+function Comm.NotPlaying(text)
+    local fmt = ERR_CHAT_PLAYER_NOT_FOUND_S
+    if type(text) ~= "string" or issecretvalue(text) or type(fmt) ~= "string" then return nil end
+    local pattern = "^" .. fmt:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("%%%%s", "(.+)") .. "$"
+    local name = text:match(pattern)
+    local at = name and whispered[name]
+    if at and GetTime() - at <= NOT_PLAYING_WAIT then return name end
+    return nil
+end
+
 function Comm:OnInit()
     IL:Listen("CHANGED", function(changed) if changed.roster then Replay() end end)
     if IL.sandbox then Comm.prefix = "IronLedgerSbx" end
@@ -158,4 +185,15 @@ function Comm:OnInit()
         Comm:RegisterComm(Comm.prefix, function(_, text, channel, sender) Comm._Receive(text, channel, sender) end)
     end
     IL:On("ADDON_RESTRICTION_STATE_CHANGED", Flush)
+    IL:On("CHAT_MSG_SYSTEM", function(text)
+        local name = Comm.NotPlaying(text)
+        if name and not Comm.gone[name] then
+            Comm.gone[name] = true
+            IL:Log("comm", "%s is not playing: no more whispers until they are heard from", name)
+        end
+    end)
+    local addFilter = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
+    if addFilter then
+        addFilter("CHAT_MSG_SYSTEM", function(_, _, text) return Comm.NotPlaying(text) ~= nil end)
+    end
 end

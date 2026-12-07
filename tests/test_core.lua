@@ -313,3 +313,23 @@ test("a forged setup needs three members, and the Guild Master's copy replaces i
     w:Advance(700)
     falsy(settled.IL.Perm:Has(cheat, "admin.config"), "three forgers can't change a confirmed client")
 end)
+
+test("a whisper to a member who just logged off: the game's line is hidden and whispers to them stop", function(w)
+    local c = w:Guild(2)
+    local a, b = c[1], c[2]
+    w:Advance(10)
+    -- b drops out before the guild roster shows it.
+    b.saved = b.env.IronLedgerDB
+    b.offline = true
+    truthy(a.IL.Comm:Whisper(b.member.guid, "PING", {}), "the first whisper goes out")
+    w:Advance(2)
+    eq(a.shown, nil, "the game's line is hidden")
+    truthy(a.IL.Comm.gone[b.member.name], "b marked gone")
+    falsy(a.IL.Comm:Whisper(b.member.guid, "PING", {}), "no more whispers to b")
+    eq(a.IL.Comm.NotPlaying("No player named 'Someone Else' is currently playing."), nil,
+        "a player we didn't whisper isn't ours to hide")
+    b:Login()
+    w:Advance(30)
+    falsy(a.IL.Comm.gone[b.member.name], "cleared once b is heard from")
+    truthy(a.IL.Comm:Whisper(b.member.guid, "PING", {}), "whispers to b resume")
+end)

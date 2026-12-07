@@ -147,6 +147,20 @@ function World:Deliver(from, text, channel, target)
             end
         end
     end
+    -- A whisper to a guild member who has logged off (or never logged in): the game tells the sender, once per piece,
+    -- with a system line that goes through the chat filters first (client.shown: the lines that got through).
+    if channel == "WHISPER" and not recipients[1] then
+        self:Schedule(self.latency, function()
+            if from.offline then return end
+            local line = from.env.ERR_CHAT_PLAYER_NOT_FOUND_S:format(target)
+            from:Event("CHAT_MSG_SYSTEM", line)
+            for _, fn in ipairs(from.chatFilters.CHAT_MSG_SYSTEM or {}) do
+                if fn(nil, "CHAT_MSG_SYSTEM", line) then return end
+            end
+            from.shown = from.shown or {}
+            table.insert(from.shown, line)
+        end)
+    end
     for _, c in ipairs(recipients) do
         if self.dropRate == 0 or math.random() >= self.dropRate then
             self:Schedule(self.latency, function()
@@ -258,6 +272,7 @@ function Client:MakeEnv()
     local w, me, client = self.world, self.member, self
     self.eventFrames = {}
     self.printed = {}
+    self.chatFilters = {}
     local env = {}
     local function Timer(delay, fn) return w:Schedule(delay, fn, client) end
     local function Ticker(interval, fn, iterations)
@@ -591,6 +606,11 @@ function Client:MakeEnv()
         C_ChatInfo_SendChatMessage = noop,
         NUM_BAG_SLOTS = 4,
         RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)",
+        ERR_CHAT_PLAYER_NOT_FOUND_S = "No player named '%s' is currently playing.",
+        ChatFrameUtil = { AddMessageEventFilter = function(event, fn)
+            client.chatFilters[event] = client.chatFilters[event] or {}
+            table.insert(client.chatFilters[event], fn)
+        end },
     }
     for k, v in pairs(self.extraApi or {}) do api[k] = v end
     env._G = env
